@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../data/store";
 import Avatar from "../components/Avatar";
+import SaveButton from "../components/SaveButton";
 import TagPill from "../components/TagPill";
 import { fmtCoords, timeAgo } from "../components/util";
+import { ENDORSEMENT_NOTE_MAX } from "../data/types";
 
 export default function PostDetail() {
   const { id } = useParams();
@@ -16,11 +18,13 @@ export default function PostDetail() {
     currentUser,
     toggleLike,
     toggleEndorse,
+    setEndorsementNote,
     selectedTags,
     toggleSelectedTag,
   } = useStore();
   const post = posts.find((p) => p.id === id);
   const [draft, setDraft] = useState("");
+  const [noteDraft, setNoteDraft] = useState("");
 
   if (!post) {
     return (
@@ -177,50 +181,110 @@ export default function PostDetail() {
               <CommentIcon />
               <span className="font-medium">{comments.length}</span>
             </div>
+            <SaveButton postId={post.id} />
             <button
-              onClick={() => toggleEndorse(post.id)}
-              className={`ml-auto flex items-center gap-1.5 transition-colors ${
-                endorsed ? "text-moss-600" : "hover:text-ink-900"
+              onClick={() => {
+                if (!endorsed) setNoteDraft("");
+                toggleEndorse(post.id);
+              }}
+              className={`ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 transition-colors ${
+                endorsed
+                  ? "bg-moss-700 text-cream-50"
+                  : "bg-cream-100 text-ink-800 hover:bg-cream-200"
               }`}
             >
               <EndorseIcon filled={endorsed} />
-              <span className="font-medium">Endorse</span>
+              <span className="font-medium">
+                {endorsed ? "Recommended" : "Recommend this spot"}
+              </span>
             </button>
           </div>
 
-          {post.endorsedBy.length > 0 && (
-            <div className="mt-3 rounded-2xl border border-cream-200 bg-cream-50 px-3 py-2.5">
-              <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                <span className="font-semibold uppercase tracking-wider text-moss-700">
-                  Endorsed by {post.endorsedBy.length}
+          {endorsed && (
+            <div className="mt-3 rounded-2xl border border-moss-100 bg-moss-50/60 px-3 py-2.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-moss-700">
+                Add a note (optional)
+              </div>
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  value={
+                    noteDraft !== ""
+                      ? noteDraft
+                      : post.endorsementMeta?.[currentUser.id]?.note ?? ""
+                  }
+                  onChange={(e) =>
+                    setNoteDraft(e.target.value.slice(0, ENDORSEMENT_NOTE_MAX))
+                  }
+                  onBlur={() => {
+                    setEndorsementNote(post.id, noteDraft);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      setEndorsementNote(post.id, noteDraft);
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  placeholder='e.g., "best at golden hour"'
+                  className="flex-1 rounded-full border border-cream-300 bg-white px-3 py-1 text-sm placeholder-ink-400 focus:border-moss-500 focus:outline-none"
+                  maxLength={ENDORSEMENT_NOTE_MAX}
+                />
+                <span className="text-[10px] text-ink-400">
+                  {(
+                    noteDraft !== ""
+                      ? noteDraft
+                      : post.endorsementMeta?.[currentUser.id]?.note ?? ""
+                  ).length}
+                  /{ENDORSEMENT_NOTE_MAX}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {inNetworkEndorsers.map((u) => (
-                  <Link
-                    key={u.id}
-                    to={`/user/${u.id}`}
-                    className="flex items-center gap-1.5 rounded-full border border-cream-200 bg-white py-0.5 pl-0.5 pr-2.5 text-xs hover:border-moss-200 hover:bg-cream-100"
-                  >
-                    <Avatar user={u} size={20} />
-                    <span className="font-semibold text-ink-800">
-                      @{u.username}
-                    </span>
-                    {u.id === currentUser.id && (
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-moss-700">
-                        you
-                      </span>
-                    )}
-                  </Link>
-                ))}
+            </div>
+          )}
+
+          {post.endorsedBy.length > 0 && (
+            <div className="mt-3 rounded-2xl border border-cream-200 bg-cream-50 px-3 py-2.5">
+              <div className="mb-2 flex items-center justify-between text-[11px]">
+                <span className="font-semibold uppercase tracking-wider text-moss-700">
+                  Recommended by {post.endorsedBy.length}
+                </span>
+              </div>
+              <ul className="space-y-2">
+                {inNetworkEndorsers.map((u) => {
+                  const meta = post.endorsementMeta?.[u.id];
+                  return (
+                    <li key={u.id} className="flex items-start gap-2">
+                      <Link to={`/user/${u.id}`} className="shrink-0">
+                        <Avatar user={u} size={28} />
+                      </Link>
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          to={`/user/${u.id}`}
+                          className="text-xs font-semibold text-ink-900 hover:underline"
+                        >
+                          @{u.username}
+                        </Link>
+                        {u.id === currentUser.id && (
+                          <span className="ml-1.5 text-[10px] font-medium uppercase tracking-wider text-moss-700">
+                            you
+                          </span>
+                        )}
+                        {meta?.note && (
+                          <div className="text-sm italic text-ink-700">
+                            "{meta.note}"
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
                 {outsideEndorserCount > 0 && (
-                  <span className="text-xs italic text-ink-500">
+                  <li className="text-xs italic text-ink-500">
                     + {outsideEndorserCount}{" "}
                     {outsideEndorserCount === 1 ? "person" : "people"} outside
                     your network
-                  </span>
+                  </li>
                 )}
-              </div>
+              </ul>
             </div>
           )}
         </div>

@@ -1,4 +1,4 @@
-import type { Comment, Post, User } from "./types";
+import type { Board, Comment, Post, User } from "./types";
 
 export const seedUsers: User[] = [
   {
@@ -557,3 +557,173 @@ export const seedComments: Comment[] = [
     createdAt: days(0.7),
   },
 ];
+
+// Endorsement notes — short reasons users left when recommending a spot.
+export const seedEndorsementNotes: Record<
+  string,
+  Record<string, { note: string; createdAt: number }>
+> = {
+  p2: {
+    u1: { note: "worth the early wake-up", createdAt: days(0.5) },
+    u4: { note: "best sunrise spot in the bay", createdAt: days(0.4) },
+    u5: { note: "the fog rolling in is unreal", createdAt: days(0.3) },
+  },
+  p7: {
+    u3: { note: "the cacio e pepe lives up to it", createdAt: at(2026, 3, 24) },
+    u5: { note: "great for a date night", createdAt: at(2026, 3, 25) },
+  },
+  p8: {
+    u1: { note: "my favorite easy SF hike", createdAt: at(2026, 2, 16) },
+    u2: { note: "go in the fog!", createdAt: at(2026, 2, 17) },
+  },
+  p10: {
+    u1: { note: "the 360° view never gets old", createdAt: at(2025, 12, 1) },
+    u3: { note: "perfect golden hour spot", createdAt: at(2025, 12, 2) },
+    u5: { note: "windy but worth it", createdAt: at(2025, 12, 3) },
+  },
+  p13: {
+    u1: { note: "ask for the Old Pal", createdAt: at(2025, 7, 27) },
+    u5: { note: "found my new neighborhood bar", createdAt: at(2025, 7, 28) },
+  },
+  p18: {
+    u1: { note: "peak bloom is so brief, go now", createdAt: at(2024, 4, 1) },
+    u2: { note: "stop by Benkyodo too", createdAt: at(2024, 4, 2) },
+    u5: { note: "magical at dusk", createdAt: at(2024, 4, 3) },
+  },
+  p26: {
+    u1: { note: "the bartender knows what's up", createdAt: at(2025, 5, 24) },
+  },
+};
+
+// Boards — saved-for-later collections per user. Each user gets a default "Saved" board.
+export const seedBoards: Board[] = [
+  {
+    id: "b_saved_u1",
+    ownerId: "u1",
+    name: "Saved",
+    visibility: "private",
+    collaboratorIds: [],
+    postIds: ["p4", "p13", "p10"],
+    postAddedAt: {
+      p4: days(2),
+      p13: at(2025, 8, 1),
+      p10: at(2025, 12, 5),
+    },
+    createdAt: days(60),
+    isDefault: true,
+  },
+  {
+    id: "b_sftrip_u1",
+    ownerId: "u1",
+    name: "SF Day Trip",
+    description: "Hidden gems for a weekend in the city",
+    visibility: "public",
+    collaboratorIds: [],
+    postIds: ["p13", "p15", "p11", "p10", "p18"],
+    postAddedAt: {
+      p13: at(2026, 1, 10),
+      p15: at(2026, 1, 11),
+      p11: at(2026, 1, 12),
+      p10: at(2026, 1, 12),
+      p18: at(2026, 1, 13),
+    },
+    createdAt: at(2026, 1, 10),
+  },
+  {
+    id: "b_outdoors_u1",
+    ownerId: "u1",
+    name: "Bay Area Outdoors",
+    description: "Hikes & views to come back to",
+    visibility: "shared",
+    collaboratorIds: ["u2", "u4"],
+    postIds: ["p2", "p8", "p14", "p20"],
+    postAddedAt: {
+      p2: days(1.2),
+      p8: at(2026, 2, 16),
+      p14: at(2025, 5, 6),
+      p20: at(2023, 10, 9),
+    },
+    createdAt: at(2025, 9, 1),
+  },
+  {
+    id: "b_saved_u2",
+    ownerId: "u2",
+    name: "Saved",
+    visibility: "private",
+    collaboratorIds: [],
+    postIds: ["p7", "p13"],
+    postAddedAt: { p7: at(2026, 3, 23), p13: at(2025, 8, 1) },
+    createdAt: days(50),
+    isDefault: true,
+  },
+  {
+    id: "b_dogfriendly_u2",
+    ownerId: "u2",
+    name: "Dog-Friendly Spots",
+    description: "Where I can bring the pup",
+    visibility: "public",
+    collaboratorIds: [],
+    postIds: ["p6", "p10", "p17"],
+    postAddedAt: {
+      p6: days(5.1),
+      p10: at(2025, 12, 1),
+      p17: at(2024, 4, 22),
+    },
+    createdAt: at(2024, 6, 1),
+  },
+  {
+    id: "b_saved_u3",
+    ownerId: "u3",
+    name: "Saved",
+    visibility: "private",
+    collaboratorIds: [],
+    postIds: ["p11", "p15"],
+    postAddedAt: { p11: at(2025, 9, 14), p15: at(2025, 2, 13) },
+    createdAt: days(40),
+    isDefault: true,
+  },
+  {
+    id: "b_cafes_u3",
+    ownerId: "u3",
+    name: "Cafe Tour",
+    description: "Stops on my Bay Area cafe pilgrimage",
+    visibility: "public",
+    collaboratorIds: [],
+    postIds: ["p4", "p15", "p19", "p27"],
+    postAddedAt: {
+      p4: days(2.1),
+      p15: at(2025, 2, 13),
+      p19: at(2024, 1, 16),
+      p27: at(2025, 3, 11),
+    },
+    createdAt: at(2024, 1, 16),
+  },
+  {
+    id: "b_saved_u4",
+    ownerId: "u4",
+    name: "Saved",
+    visibility: "private",
+    collaboratorIds: [],
+    postIds: [],
+    postAddedAt: {},
+    createdAt: days(30),
+    isDefault: true,
+  },
+  {
+    id: "b_saved_u5",
+    ownerId: "u5",
+    name: "Saved",
+    visibility: "private",
+    collaboratorIds: [],
+    postIds: ["p2", "p18"],
+    postAddedAt: { p2: days(0.6), p18: at(2024, 4, 4) },
+    createdAt: days(70),
+    isDefault: true,
+  },
+];
+
+// Apply endorsement notes onto seedPosts.
+for (const post of seedPosts) {
+  const meta = seedEndorsementNotes[post.id];
+  if (meta) post.endorsementMeta = meta;
+}

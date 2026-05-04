@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Avatar from "../components/Avatar";
+import PublicBoardsRow from "../components/PublicBoardsRow";
 import UserPostsView from "../components/UserPostsView";
 import { useStore } from "../data/store";
 
@@ -96,6 +97,11 @@ export default function UserProfile() {
           )}
         </div>
       </section>
+
+      <div className="mb-2 px-5 pt-3 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
+        Public boards
+      </div>
+      <PublicBoardsRow userId={user.id} ownView={isSelf} />
 
       <UserPostsView posts={userPosts} />
     </div>

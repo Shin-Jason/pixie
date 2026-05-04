@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Post } from "../data/types";
 import { useStore } from "../data/store";
 import Avatar from "./Avatar";
+import SaveButton from "./SaveButton";
 import TagPill from "./TagPill";
 import { fmtCoords, timeAgo } from "./util";
 
@@ -132,6 +133,7 @@ export default function PostCard({ post }: { post: Post }) {
           <CommentIcon />
           <span className="font-medium">{comments.length || ""}</span>
         </Link>
+        <SaveButton postId={post.id} size={20} />
         <div className="ml-auto flex items-center gap-2.5">
           <button
             onClick={() => toggleEndorse(post.id)}

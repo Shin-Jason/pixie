@@ -7,6 +7,7 @@ import { useStore } from "../data/store";
 import { fmtCoords, timeAgo } from "../components/util";
 import TagFilterBar from "../components/TagFilterBar";
 import TagPill from "../components/TagPill";
+import SaveButton from "../components/SaveButton";
 
 type Cluster = {
   key: string;
@@ -380,7 +381,7 @@ function LegendStar() {
           <path d={STAR_PATH} />
         </svg>
       </span>
-      <span>highly recommended</span>
+      <span>recommended</span>
     </span>
   );
 }
@@ -430,12 +431,15 @@ function ClusterPopup({
             ))}
           </div>
         )}
-        <Link
-          to={`/post/${p.id}`}
-          className="mt-2 inline-block text-xs font-semibold text-clay-600 hover:text-clay-700"
-        >
-          View post →
-        </Link>
+        <div className="mt-2 flex items-center justify-between">
+          <Link
+            to={`/post/${p.id}`}
+            className="text-xs font-semibold text-clay-600 hover:text-clay-700"
+          >
+            View post →
+          </Link>
+          <SaveButton postId={p.id} size={16} />
+        </div>
       </div>
     );
   }
@@ -498,7 +502,7 @@ function StarBadge() {
   return (
     <span
       className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-ink-900 shadow-soft"
-      title="Highly recommended"
+      title="Recommended"
     >
       <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor">
         <path d={STAR_PATH} />
