@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../data/store";
 import Avatar from "../components/Avatar";
+import BookmarkIcon from "../components/BookmarkIcon";
 import PublicBoardsRow from "../components/PublicBoardsRow";
 import UserPostsView from "../components/UserPostsView";
 
@@ -273,19 +274,6 @@ function Toggle({
         />
       </span>
     </button>
-  );
-}
-
-function BookmarkIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-      <path
-        d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }
 

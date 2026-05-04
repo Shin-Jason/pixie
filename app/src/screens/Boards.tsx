@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import BoardCard from "../components/BoardCard";
 import { useStore } from "../data/store";
 import type { BoardVisibility } from "../data/types";
 
 export default function Boards() {
   const { myBoards, currentUser, createBoard } = useStore();
+  const nav = useNavigate();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -31,8 +32,23 @@ export default function Boards() {
 
   return (
     <div>
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-cream-300/60 bg-cream-50/95 px-5 pt-5 pb-3 backdrop-blur">
-        <div>
+      <header className="sticky top-0 z-20 flex items-start gap-3 border-b border-cream-300/60 bg-cream-50/95 px-4 pt-4 pb-3 backdrop-blur">
+        <button
+          onClick={() => nav(-1)}
+          className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream-100 text-ink-700 hover:bg-cream-200"
+          aria-label="Back"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M15 6l-6 6 6 6"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <div className="flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
             Trail
           </p>
@@ -45,7 +61,7 @@ export default function Boards() {
         </div>
         <button
           onClick={() => setCreating(true)}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-moss-700 text-cream-50 shadow-soft transition hover:bg-moss-800"
+          className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-moss-700 text-cream-50 shadow-soft transition hover:bg-moss-800"
           aria-label="New board"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none">

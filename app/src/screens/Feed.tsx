@@ -4,7 +4,7 @@ import PostCard from "../components/PostCard";
 import TagFilterBar from "../components/TagFilterBar";
 import { useStore } from "../data/store";
 
-type SortKey = "recent" | "liked" | "endorsed";
+type SortKey = "recent" | "liked" | "recommended";
 
 export default function Feed() {
   const {
@@ -54,7 +54,7 @@ export default function Feed() {
 
     if (sort === "liked")
       arr.sort((a, b) => b.likedBy.length - a.likedBy.length);
-    if (sort === "endorsed")
+    if (sort === "recommended")
       arr.sort((a, b) => b.endorsedBy.length - a.endorsedBy.length);
     return arr;
   }, [visiblePosts, sort, selectedTags, query, getUser]);
@@ -113,7 +113,7 @@ export default function Feed() {
             [
               { k: "recent", label: "Recent" },
               { k: "liked", label: "Most liked" },
-              { k: "endorsed", label: "Most endorsed" },
+              { k: "recommended", label: "Most recommended" },
             ] as { k: SortKey; label: string }[]
           ).map(({ k, label }) => (
             <button

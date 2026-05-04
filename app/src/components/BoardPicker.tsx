@@ -27,11 +27,11 @@ export default function BoardPicker({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-900/40 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-900/70 backdrop-blur"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-t-3xl border border-cream-300/70 bg-cream-50 shadow-card"
+        className="w-full max-w-md rounded-t-3xl border-2 border-cream-300 bg-white shadow-card"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 pt-3">
@@ -99,7 +99,7 @@ export default function BoardPicker({
         </ul>
 
         {creating ? (
-          <div className="border-t border-cream-200 bg-white px-5 py-3">
+          <div className="border-t border-cream-200 bg-cream-50 px-5 py-3">
             <input
               autoFocus
               value={name}
@@ -145,7 +145,7 @@ export default function BoardPicker({
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-between border-t border-cream-200 bg-white px-5 py-3">
+          <div className="flex items-center justify-between border-t border-cream-200 bg-cream-50 px-5 py-3">
             <button
               onClick={() => setCreating(true)}
               className="flex items-center gap-1.5 text-sm font-semibold text-moss-700 hover:text-moss-800"

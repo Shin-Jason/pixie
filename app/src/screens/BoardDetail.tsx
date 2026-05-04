@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Avatar from "../components/Avatar";
-import PostCard from "../components/PostCard";
+import UserPostsView from "../components/UserPostsView";
 import { useStore } from "../data/store";
 import type { BoardVisibility } from "../data/types";
 
@@ -256,15 +256,7 @@ export default function BoardDetail() {
       <div className="border-t border-cream-300/60 px-5 pt-4 pb-2 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
         Saved spots
       </div>
-      <div className="pt-2">
-        {boardPosts.length === 0 ? (
-          <div className="mx-3 my-4 rounded-2xl border border-dashed border-cream-300 bg-white/60 p-8 text-center text-sm text-ink-500">
-            No posts saved yet. Save spots from the feed or map.
-          </div>
-        ) : (
-          boardPosts.map((p) => <PostCard key={p.id} post={p} />)
-        )}
-      </div>
+      <UserPostsView posts={boardPosts} />
     </div>
   );
 }

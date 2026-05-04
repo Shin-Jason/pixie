@@ -182,23 +182,22 @@ export default function PostDetail() {
               <span className="font-medium">{comments.length}</span>
             </div>
             <SaveButton postId={post.id} />
-            <button
-              onClick={() => {
-                if (!endorsed) setNoteDraft("");
-                toggleEndorse(post.id);
-              }}
-              className={`ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 transition-colors ${
-                endorsed
-                  ? "bg-moss-700 text-cream-50"
-                  : "bg-cream-100 text-ink-800 hover:bg-cream-200"
-              }`}
-            >
-              <EndorseIcon filled={endorsed} />
-              <span className="font-medium">
-                {endorsed ? "Recommended" : "Recommend this spot"}
-              </span>
-            </button>
           </div>
+
+          <button
+            onClick={() => {
+              if (!endorsed) setNoteDraft("");
+              toggleEndorse(post.id);
+            }}
+            className={`mt-3 flex w-full items-center justify-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition ${
+              endorsed
+                ? "border-moss-700 bg-moss-700 text-cream-50 hover:bg-moss-800"
+                : "border-moss-700 bg-white text-moss-700 hover:bg-moss-50"
+            }`}
+          >
+            <RecommendIcon filled={endorsed} />
+            <span>{endorsed ? "Recommended" : "Recommend this spot"}</span>
+          </button>
 
           {endorsed && (
             <div className="mt-3 rounded-2xl border border-moss-100 bg-moss-50/60 px-3 py-2.5">
@@ -291,8 +290,8 @@ export default function PostDetail() {
       </article>
 
       <section className="mt-3 px-4 pb-6">
-        <h3 className="display mb-3 text-lg font-semibold text-ink-900">
-          Comments
+        <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-700">
+          Comments {comments.length || ""}
         </h3>
         <div className="space-y-3">
           {comments.length === 0 && (
@@ -363,11 +362,11 @@ function PinIcon() {
 
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"}>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"}>
       <path
         d="M12 21s-7-4.35-7-10a4 4 0 0 1 7-2.65A4 4 0 0 1 19 11c0 5.65-7 10-7 10z"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.7"
       />
     </svg>
   );
@@ -375,24 +374,28 @@ function HeartIcon({ filled }: { filled: boolean }) {
 
 function CommentIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
       <path
         d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.7"
       />
     </svg>
   );
 }
 
-function EndorseIcon({ filled }: { filled: boolean }) {
+function RecommendIcon({ filled }: { filled: boolean }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"}>
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+    >
       <path
-        d="M9 12l2 2 4-4M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z"
+        d="M12 2l2.6 6.5 6.9.5-5.3 4.5 1.7 6.7L12 16.6 6.1 20.2l1.7-6.7L2.5 9l6.9-.5z"
         stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
+        strokeWidth="1.6"
         strokeLinejoin="round"
       />
     </svg>

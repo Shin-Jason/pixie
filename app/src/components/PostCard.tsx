@@ -28,7 +28,6 @@ export default function PostCard({ post }: { post: Post }) {
     .filter((u): u is NonNullable<typeof u> => Boolean(u))
     .filter((u) => networkSet.has(u.id));
   const shownEndorsers = inNetworkEndorsers.slice(0, 3);
-  const hiddenCount = post.endorsedBy.length - shownEndorsers.length;
 
   return (
     <article className="mx-3 mb-4 overflow-hidden rounded-2xl border border-cream-300/70 bg-white shadow-soft">
@@ -140,15 +139,15 @@ export default function PostCard({ post }: { post: Post }) {
             className={`flex items-center gap-1 transition-colors ${
               endorsed ? "text-moss-600" : "hover:text-ink-900"
             }`}
-            title="Endorse this spot"
+            title="Recommend this spot"
           >
-            <EndorseIcon filled={endorsed} />
+            <RecommendIcon filled={endorsed} />
           </button>
           {post.endorsedBy.length > 0 ? (
             <Link
               to={`/post/${post.id}`}
               className="flex items-center gap-1.5 text-xs text-ink-500 hover:text-moss-600"
-              title="See who endorsed"
+              title="See who recommended"
             >
               {shownEndorsers.length > 0 && (
                 <span className="flex -space-x-1.5">
@@ -163,9 +162,7 @@ export default function PostCard({ post }: { post: Post }) {
                 </span>
               )}
               <span className="font-medium">
-                {hiddenCount > 0 && shownEndorsers.length > 0
-                  ? `+${hiddenCount}`
-                  : `${post.endorsedBy.length} endorsed`}
+                {post.endorsedBy.length} recommended
               </span>
             </Link>
           ) : null}
@@ -212,14 +209,18 @@ function CommentIcon() {
   );
 }
 
-function EndorseIcon({ filled }: { filled: boolean }) {
+function RecommendIcon({ filled }: { filled: boolean }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"}>
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+    >
       <path
-        d="M9 12l2 2 4-4M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z"
+        d="M12 2l2.6 6.5 6.9.5-5.3 4.5 1.7 6.7L12 16.6 6.1 20.2l1.7-6.7L2.5 9l6.9-.5z"
         stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
+        strokeWidth="1.6"
         strokeLinejoin="round"
       />
     </svg>

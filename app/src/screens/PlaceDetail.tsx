@@ -145,7 +145,7 @@ export default function PlaceDetail() {
             <strong className="display text-base font-semibold text-ink-900">
               {totalEndorsements}
             </strong>{" "}
-            endorsements
+            recommendations
           </span>
           <span>
             <strong className="display text-base font-semibold text-ink-900">
