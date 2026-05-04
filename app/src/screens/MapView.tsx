@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import L from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import type { Post, User } from "../data/types";
@@ -106,8 +106,9 @@ export default function MapView() {
     toggleSelectedTag,
     clearSelectedTags,
   } = useStore();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const focusedId = params.get("post");
+  const nav = useNavigate();
 
   const availableYears = useMemo(() => {
     const ys = new Set<number>();
@@ -203,15 +204,39 @@ export default function MapView() {
 
   return (
     <div>
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-cream-300/60 bg-cream-50/95 px-5 pt-5 pb-3 backdrop-blur">
-        <div>
+      <header className="sticky top-0 z-20 flex items-start gap-3 border-b border-cream-300/60 bg-cream-50/95 px-4 pt-5 pb-3 backdrop-blur">
+        {focusedId && (
+          <button
+            onClick={() => {
+              if (window.history.length > 1) {
+                nav(-1);
+              } else {
+                params.delete("post");
+                setParams(params, { replace: true });
+              }
+            }}
+            className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream-100 text-ink-700 hover:bg-cream-200"
+            aria-label="Back"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M15 6l-6 6 6 6"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
             Trail
           </p>
-          <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
+          <h1 className="display truncate text-3xl font-semibold leading-tight text-ink-900">
             {focusedPost ? focusedPost.title : "Explore"}
           </h1>
-          <p className="mt-0.5 text-xs text-ink-500">
+          <p className="mt-0.5 truncate text-xs text-ink-500">
             {focusedPost
               ? `@${getUser(focusedPost.authorId)?.username} · ${focusedPost.locationName}`
               : `${filteredPosts.length} posts · ${clusters.length} places`}
@@ -219,7 +244,7 @@ export default function MapView() {
         </div>
         <Link
           to="/new"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-moss-700 text-cream-50 shadow-soft transition hover:bg-moss-800"
+          className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-moss-700 text-cream-50 shadow-soft transition hover:bg-moss-800"
           aria-label="New post"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
