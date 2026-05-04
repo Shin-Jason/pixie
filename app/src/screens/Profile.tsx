@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useStore } from "../data/store";
 import Avatar from "../components/Avatar";
+import UserPostsView from "../components/UserPostsView";
 
 type Section = "friends" | "privacy" | "settings";
 
@@ -15,35 +17,57 @@ export default function Profile() {
   } = useStore();
   const [section, setSection] = useState<Section | null>(null);
 
-  const myPosts = posts.filter((p) => p.authorId === currentUser.id);
-  const spotsLogged = myPosts.length;
+  const myPosts = useMemo(
+    () => posts.filter((p) => p.authorId === currentUser.id),
+    [posts, currentUser.id]
+  );
   const friendsCount = currentUser.friends.length;
 
   return (
     <div>
-      <header className="sticky top-0 z-10 border-b border-gray-200 bg-white px-4 py-3">
-        <h1 className="text-xl font-bold text-gray-900">Profile</h1>
+      <header className="sticky top-0 z-20 border-b border-cream-300/60 bg-cream-50/95 px-5 pt-5 pb-3 backdrop-blur">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
+          Trail
+        </p>
+        <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
+          Profile
+        </h1>
       </header>
 
-      <div className="flex flex-col items-center gap-3 bg-white px-4 py-6">
-        <Avatar user={currentUser} size={88} />
-        <div className="text-center">
-          <div className="text-xl font-bold text-gray-900">
-            @{currentUser.username}
+      <div className="relative bg-gradient-to-b from-moss-100/60 to-cream-50 px-5 pt-6 pb-5">
+        <div className="flex items-start gap-4">
+          <div className="rounded-full ring-4 ring-cream-50">
+            <Avatar user={currentUser} size={84} />
           </div>
-          <div className="mt-1 flex justify-center gap-4 text-sm text-gray-600">
-            <span>
-              <strong className="text-gray-900">{friendsCount}</strong> friends
-            </span>
-            <span>
-              <strong className="text-gray-900">{spotsLogged}</strong> spots
-              logged
-            </span>
+          <div className="flex-1 pt-1">
+            <div className="display text-xl font-semibold text-ink-900">
+              {currentUser.name}
+            </div>
+            <div className="text-sm text-ink-500">@{currentUser.username}</div>
+            {currentUser.description && (
+              <p className="mt-2 text-sm leading-relaxed text-ink-800">
+                {currentUser.description}
+              </p>
+            )}
+            <div className="mt-3 flex gap-4 text-xs text-ink-600">
+              <span>
+                <strong className="display text-base font-semibold text-ink-900">
+                  {friendsCount}
+                </strong>{" "}
+                friends
+              </span>
+              <span>
+                <strong className="display text-base font-semibold text-ink-900">
+                  {myPosts.length}
+                </strong>{" "}
+                spots
+              </span>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="bg-white">
+      <div className="mx-3 overflow-hidden rounded-2xl border border-cream-300/70 bg-white shadow-soft">
         <Row
           label="Friends"
           icon={<FriendsIcon />}
@@ -53,7 +77,7 @@ export default function Profile() {
           active={section === "friends"}
         />
         {section === "friends" && (
-          <div className="space-y-2 border-t border-gray-100 bg-gray-50 px-4 py-3">
+          <div className="space-y-2 border-t border-cream-200 bg-cream-100/60 px-3 py-3">
             {users
               .filter((u) => u.id !== currentUser.id)
               .map((u) => {
@@ -61,18 +85,26 @@ export default function Profile() {
                 return (
                   <div
                     key={u.id}
-                    className="flex items-center gap-3 rounded-lg bg-white p-2 shadow-sm"
+                    className="flex items-center gap-3 rounded-2xl border border-cream-200 bg-white p-2.5 shadow-soft"
                   >
-                    <Avatar user={u} size={36} />
-                    <div className="flex-1 text-sm font-medium text-gray-900">
-                      @{u.username}
-                    </div>
+                    <Avatar user={u} size={40} />
+                    <Link
+                      to={`/user/${u.id}`}
+                      className="flex-1 hover:underline"
+                    >
+                      <div className="text-sm font-semibold text-ink-900">
+                        {u.name}
+                      </div>
+                      <div className="text-xs text-ink-500">
+                        @{u.username}
+                      </div>
+                    </Link>
                     <button
                       onClick={() => toggleFriend(u.id)}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                         isFriend
-                          ? "bg-gray-100 text-gray-700"
-                          : "bg-brand-600 text-white"
+                          ? "bg-cream-100 text-ink-700"
+                          : "bg-moss-700 text-cream-50 hover:bg-moss-800"
                       }`}
                     >
                       {isFriend ? "Friends" : "Add"}
@@ -92,7 +124,7 @@ export default function Profile() {
           active={section === "privacy"}
         />
         {section === "privacy" && (
-          <div className="space-y-3 border-t border-gray-100 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+          <div className="space-y-3 border-t border-cream-200 bg-cream-100/60 px-4 py-4 text-sm text-ink-700">
             <Toggle label="Show my posts to friends only" defaultOn />
             <Toggle label="Allow tagging by friends" defaultOn />
             <Toggle label="Show exact coordinates on posts" defaultOn />
@@ -108,15 +140,15 @@ export default function Profile() {
           active={section === "settings"}
         />
         {section === "settings" && (
-          <div className="space-y-3 border-t border-gray-100 bg-gray-50 px-4 py-3">
+          <div className="space-y-3 border-t border-cream-200 bg-cream-100/60 px-4 py-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-500">
                 View as (demo only)
               </label>
               <select
                 value={currentUser.id}
                 onChange={(e) => setCurrentUserId(e.target.value)}
-                className="w-full rounded border border-gray-300 bg-white p-2 text-sm"
+                className="w-full rounded-xl border border-cream-300 bg-white p-2.5 text-sm font-medium text-ink-800"
               >
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -129,12 +161,19 @@ export default function Profile() {
               onClick={() => {
                 if (confirm("Reset all demo data?")) resetData();
               }}
-              className="w-full rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50"
+              className="w-full rounded-xl border border-clay-300/50 bg-white px-3 py-2 text-sm font-semibold text-clay-600 hover:bg-clay-50"
             >
               Reset demo data
             </button>
           </div>
         )}
+      </div>
+
+      <div className="mt-3">
+        <div className="mb-2 px-5 pt-3 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
+          My posts
+        </div>
+        <UserPostsView posts={myPosts} />
       </div>
     </div>
   );
@@ -154,16 +193,16 @@ function Row({
   return (
     <button
       onClick={onClick}
-      className="flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3 text-left hover:bg-gray-50"
+      className="flex w-full items-center gap-3 border-b border-cream-200 px-4 py-3.5 text-left hover:bg-cream-50 last:border-b-0"
     >
-      <span className="text-gray-600">{icon}</span>
-      <span className="flex-1 text-sm font-medium text-gray-900">{label}</span>
+      <span className="text-moss-600">{icon}</span>
+      <span className="flex-1 text-sm font-semibold text-ink-900">{label}</span>
       <svg
         width="18"
         height="18"
         viewBox="0 0 24 24"
         fill="none"
-        className={`text-gray-400 transition-transform ${
+        className={`text-ink-400 transition-transform ${
           active ? "rotate-90" : ""
         }`}
       >
@@ -195,11 +234,11 @@ function Toggle({
       <span>{label}</span>
       <span
         className={`relative h-5 w-9 rounded-full transition-colors ${
-          on ? "bg-brand-600" : "bg-gray-300"
+          on ? "bg-moss-600" : "bg-cream-300"
         }`}
       >
         <span
-          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
+          className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-soft transition-all ${
             on ? "left-[18px]" : "left-0.5"
           }`}
         />

@@ -9,20 +9,34 @@ import {
 } from "react";
 import type { Comment, Post, User } from "./types";
 import { seedComments, seedPosts, seedUsers } from "./seed";
+import { DEFAULT_TAGS, normalizeTag } from "./tags";
 
-const STORAGE_KEY = "geofeed.v1";
+const STORAGE_KEY = "geofeed.v4";
 
 type Persisted = {
   users: User[];
   posts: Post[];
   comments: Comment[];
   currentUserId: string;
+  customTags: string[];
 };
 
 function load(): Persisted {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as Persisted;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Persisted>;
+      return {
+        users: parsed.users ?? seedUsers,
+        posts: (parsed.posts ?? seedPosts).map((p) => ({
+          ...p,
+          tags: p.tags ?? [],
+        })),
+        comments: parsed.comments ?? seedComments,
+        currentUserId: parsed.currentUserId ?? "u1",
+        customTags: parsed.customTags ?? [],
+      };
+    }
   } catch {
     // ignore
   }
@@ -31,6 +45,7 @@ function load(): Persisted {
     posts: seedPosts,
     comments: seedComments,
     currentUserId: "u1",
+    customTags: [],
   };
 }
 
@@ -50,6 +65,12 @@ type StoreValue = {
   currentUserId: string;
   setCurrentUserId: (id: string) => void;
   visiblePosts: Post[];
+  allTags: string[];
+  customTags: string[];
+  addCustomTag: (tag: string) => string | null;
+  selectedTags: string[];
+  toggleSelectedTag: (tag: string) => void;
+  clearSelectedTags: () => void;
   getUser: (id: string) => User | undefined;
   getCommentsFor: (postId: string) => Comment[];
   addPost: (
@@ -66,10 +87,19 @@ const StoreContext = createContext<StoreValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Persisted>(() => load());
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
   useEffect(() => {
     save(state);
   }, [state]);
+
+  const toggleSelectedTag = useCallback((tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  }, []);
+
+  const clearSelectedTags = useCallback(() => setSelectedTags([]), []);
 
   const currentUser = useMemo(
     () =>
@@ -196,7 +226,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       posts: seedPosts,
       comments: seedComments,
       currentUserId: "u1",
+      customTags: [],
     });
+  }, []);
+
+  const allTags = useMemo(() => {
+    const fromPosts = new Set<string>();
+    state.posts.forEach((p) => p.tags?.forEach((t) => fromPosts.add(t)));
+    const all = new Set<string>([
+      ...DEFAULT_TAGS,
+      ...state.customTags,
+      ...fromPosts,
+    ]);
+    return Array.from(all).sort();
+  }, [state.customTags, state.posts]);
+
+  const addCustomTag = useCallback((raw: string): string | null => {
+    const tag = normalizeTag(raw);
+    if (!tag) return null;
+    setState((s) => {
+      const existing = new Set<string>([
+        ...DEFAULT_TAGS,
+        ...s.customTags,
+      ]);
+      if (existing.has(tag)) return s;
+      return { ...s, customTags: [...s.customTags, tag] };
+    });
+    return tag;
   }, []);
 
   const value: StoreValue = {
@@ -207,6 +263,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     currentUserId: state.currentUserId,
     setCurrentUserId,
     visiblePosts,
+    allTags,
+    customTags: state.customTags,
+    addCustomTag,
+    selectedTags,
+    toggleSelectedTag,
+    clearSelectedTags,
     getUser,
     getCommentsFor,
     addPost,

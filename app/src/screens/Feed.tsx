@@ -1,81 +1,170 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PostCard from "../components/PostCard";
+import TagFilterBar from "../components/TagFilterBar";
 import { useStore } from "../data/store";
 
 type SortKey = "recent" | "liked" | "endorsed";
 
 export default function Feed() {
-  const { visiblePosts, currentUser } = useStore();
+  const {
+    visiblePosts,
+    currentUser,
+    allTags,
+    getUser,
+    selectedTags,
+    toggleSelectedTag,
+    clearSelectedTags,
+  } = useStore();
   const [sort, setSort] = useState<SortKey>("recent");
+  const [query, setQuery] = useState("");
+
+  const tagsInUse = useMemo(() => {
+    const used = new Set<string>();
+    visiblePosts.forEach((p) => p.tags?.forEach((t) => used.add(t)));
+    return allTags.filter((t) => used.has(t));
+  }, [allTags, visiblePosts]);
 
   const posts = useMemo(() => {
-    const arr = [...visiblePosts];
+    const q = query.trim().toLowerCase();
+    let arr = [...visiblePosts];
+
+    if (selectedTags.length > 0) {
+      arr = arr.filter((p) =>
+        selectedTags.every((t) => (p.tags ?? []).includes(t))
+      );
+    }
+
+    if (q) {
+      arr = arr.filter((p) => {
+        const author = getUser(p.authorId);
+        const haystack = [
+          p.title,
+          p.locationName,
+          p.notes,
+          ...(p.tags ?? []),
+          author?.username ?? "",
+          author?.name ?? "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+
     if (sort === "liked")
       arr.sort((a, b) => b.likedBy.length - a.likedBy.length);
     if (sort === "endorsed")
       arr.sort((a, b) => b.endorsedBy.length - a.endorsedBy.length);
     return arr;
-  }, [visiblePosts, sort]);
+  }, [visiblePosts, sort, selectedTags, query, getUser]);
 
   return (
     <div>
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white/95 px-4 py-3 backdrop-blur">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Feed</h1>
-          <p className="text-xs text-gray-500">
-            Hi {currentUser.username} · {visiblePosts.length} posts
-          </p>
-        </div>
-        <Link
-          to="/new"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-white shadow hover:bg-brand-700"
-          aria-label="New post"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M12 5v14M5 12h14"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        </Link>
-      </header>
-
-      <div className="flex gap-2 border-b border-gray-200 px-4 py-2">
-        {(
-          [
-            { k: "recent", label: "Recent" },
-            { k: "liked", label: "Most liked" },
-            { k: "endorsed", label: "Most endorsed" },
-          ] as { k: SortKey; label: string }[]
-        ).map(({ k, label }) => (
-          <button
-            key={k}
-            onClick={() => setSort(k)}
-            className={`rounded-full px-3 py-1 text-xs font-medium ${
-              sort === k
-                ? "bg-gray-900 text-white"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
+      <header className="sticky top-0 z-20 border-b border-cream-300/60 bg-cream-50/95 px-5 pt-5 pb-3 backdrop-blur">
+        <div className="flex items-end justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
+              Trail
+            </p>
+            <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
+              Hi, {currentUser.name.split(" ")[0]}
+            </h1>
+            <p className="mt-0.5 text-xs text-ink-500">
+              {visiblePosts.length} spots from your network
+            </p>
+          </div>
+          <Link
+            to="/new"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-moss-700 text-cream-50 shadow-soft transition hover:bg-moss-800"
+            aria-label="New post"
           >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {posts.length === 0 ? (
-        <div className="p-8 text-center text-sm text-gray-500">
-          No posts yet from your network. Add friends or create the first post!
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 5v14M5 12h14"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </Link>
         </div>
-      ) : (
-        <div>
-          {posts.map((p) => (
-            <PostCard key={p.id} post={p} />
+
+        <div className="mt-3 flex items-center gap-2 rounded-full border border-cream-300 bg-white px-3.5 py-2 shadow-soft focus-within:border-moss-400">
+          <SearchIcon />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search posts, places, friends..."
+            className="flex-1 bg-transparent text-sm text-ink-900 placeholder-ink-400 focus:outline-none"
+          />
+          {query && (
+            <button
+              onClick={() => setQuery("")}
+              className="text-xs font-medium text-ink-500 hover:text-ink-900"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 flex gap-2">
+          {(
+            [
+              { k: "recent", label: "Recent" },
+              { k: "liked", label: "Most liked" },
+              { k: "endorsed", label: "Most endorsed" },
+            ] as { k: SortKey; label: string }[]
+          ).map(({ k, label }) => (
+            <button
+              key={k}
+              onClick={() => setSort(k)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold tracking-tight transition ${
+                sort === k
+                  ? "bg-ink-900 text-cream-50"
+                  : "bg-cream-100 text-ink-700 hover:bg-cream-200"
+              }`}
+            >
+              {label}
+            </button>
           ))}
         </div>
-      )}
+      </header>
+
+      <TagFilterBar
+        tags={tagsInUse}
+        selected={selectedTags}
+        onToggle={toggleSelectedTag}
+        onClear={clearSelectedTags}
+      />
+
+      <div className="pt-4">
+        {posts.length === 0 ? (
+          <div className="mx-3 rounded-2xl border border-dashed border-cream-300 bg-white/60 p-8 text-center text-sm text-ink-500">
+            {query
+              ? `No matches for "${query}".`
+              : selectedTags.length > 0
+              ? "No posts match these tags."
+              : "No posts yet from your network."}
+          </div>
+        ) : (
+          posts.map((p) => <PostCard key={p.id} post={p} />)
+        )}
+      </div>
     </div>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+      <circle cx="11" cy="11" r="6" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M20 20l-3.5-3.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }

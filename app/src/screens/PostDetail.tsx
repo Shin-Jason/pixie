@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../data/store";
 import Avatar from "../components/Avatar";
+import TagPill from "../components/TagPill";
 import { fmtCoords, timeAgo } from "../components/util";
 
 export default function PostDetail() {
@@ -15,6 +16,8 @@ export default function PostDetail() {
     currentUser,
     toggleLike,
     toggleEndorse,
+    selectedTags,
+    toggleSelectedTag,
   } = useStore();
   const post = posts.find((p) => p.id === id);
   const [draft, setDraft] = useState("");
@@ -36,6 +39,14 @@ export default function PostDetail() {
   const endorsed = post.endorsedBy.includes(currentUser.id);
   const tagged = post.taggedUserIds.map(getUser).filter(Boolean);
 
+  const networkSet = new Set([currentUser.id, ...currentUser.friends]);
+  const inNetworkEndorsers = post.endorsedBy
+    .map((eid) => getUser(eid))
+    .filter((u): u is NonNullable<typeof u> => Boolean(u))
+    .filter((u) => networkSet.has(u.id));
+  const outsideEndorserCount =
+    post.endorsedBy.length - inNetworkEndorsers.length;
+
   const submit = () => {
     if (!draft.trim()) return;
     addComment(post.id, draft.trim());
@@ -44,13 +55,13 @@ export default function PostDetail() {
 
   return (
     <div>
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-cream-300/60 bg-cream-50/95 px-4 py-3 backdrop-blur">
         <button
           onClick={() => nav(-1)}
-          className="text-gray-600 hover:text-gray-900"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-cream-100 text-ink-700 hover:bg-cream-200"
           aria-label="Back"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
             <path
               d="M15 6l-6 6 6 6"
               stroke="currentColor"
@@ -60,32 +71,13 @@ export default function PostDetail() {
             />
           </svg>
         </button>
-        <h1 className="text-base font-bold text-gray-900">Post</h1>
+        <h1 className="display text-lg font-semibold text-ink-900">Spot</h1>
       </header>
 
-      <article className="bg-white p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Avatar user={author} size={40} />
-          <div className="flex-1">
-            <div className="font-semibold text-gray-900">
-              @{author?.username}
-            </div>
-            <div className="flex items-center gap-1 text-xs text-gray-500">
-              <span>{post.locationName}</span>
-              <span className="text-gray-400">·</span>
-              <span className="font-mono">{fmtCoords(post.lat, post.lng)}</span>
-            </div>
-          </div>
-          <span className="text-xs text-gray-500">
-            {timeAgo(post.createdAt)}
-          </span>
-        </div>
-
-        <h2 className="mb-2 text-xl font-bold text-gray-900">{post.title}</h2>
-
+      <article className="bg-cream-50 px-4 pt-4">
         {post.photos.length > 0 && (
           <div
-            className={`mb-3 grid gap-1 overflow-hidden rounded-lg ${
+            className={`mb-4 grid gap-0.5 overflow-hidden rounded-2xl shadow-soft ${
               post.photos.length > 1 ? "grid-cols-2" : "grid-cols-1"
             }`}
           >
@@ -94,78 +86,172 @@ export default function PostDetail() {
                 key={i}
                 src={src}
                 alt=""
-                className="aspect-square w-full object-cover"
+                className={`w-full object-cover ${
+                  post.photos.length === 1 ? "aspect-[4/3]" : "aspect-square"
+                }`}
               />
             ))}
           </div>
         )}
 
-        {post.notes && (
-          <p className="mb-3 whitespace-pre-wrap text-sm text-gray-800">
-            {post.notes}
-          </p>
-        )}
-
-        {tagged.length > 0 && (
-          <div className="mb-3 text-xs text-gray-500">
-            with{" "}
-            {tagged.map((u, i) => (
-              <span key={u!.id}>
-                <span className="text-brand-600">@{u!.username}</span>
-                {i < tagged.length - 1 ? ", " : ""}
-              </span>
-            ))}
-          </div>
-        )}
-
-        <div className="flex items-center gap-5 border-t border-gray-100 pt-3 text-sm text-gray-600">
-          <button
-            onClick={() => toggleLike(post.id)}
-            className={`flex items-center gap-1.5 ${
-              liked ? "text-rose-500" : "hover:text-gray-900"
-            }`}
+        <div className="rounded-2xl border border-cream-300/70 bg-white p-5 shadow-soft">
+          <Link
+            to={`/map?post=${post.id}`}
+            className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wider text-moss-600 hover:text-clay-600"
+            title="View on map"
           >
-            <HeartIcon filled={liked} />
-            <span>Like</span>
-            <span className="text-gray-400">{post.likedBy.length}</span>
-          </button>
-          <div className="flex items-center gap-1.5">
-            <CommentIcon />
-            <span>Comment</span>
-            <span className="text-gray-400">{comments.length}</span>
+            <PinIcon />
+            <span className="font-semibold">{post.locationName}</span>
+            <span className="font-mono normal-case tracking-normal text-ink-400">
+              {fmtCoords(post.lat, post.lng)}
+            </span>
+          </Link>
+
+          <h2 className="display mb-3 text-3xl font-semibold leading-tight text-ink-900">
+            {post.title}
+          </h2>
+
+          <div className="mb-3 flex items-center gap-2.5">
+            <Link to={`/user/${post.authorId}`}>
+              <Avatar user={author} size={36} />
+            </Link>
+            <div className="flex-1 min-w-0">
+              <Link
+                to={`/user/${post.authorId}`}
+                className="block truncate text-sm font-semibold text-ink-900 hover:underline"
+              >
+                {author?.name}
+              </Link>
+              <div className="text-xs text-ink-500">
+                @{author?.username} · {timeAgo(post.createdAt)}
+              </div>
+            </div>
           </div>
-          <button
-            onClick={() => toggleEndorse(post.id)}
-            className={`flex items-center gap-1.5 ${
-              endorsed ? "text-emerald-600" : "hover:text-gray-900"
-            }`}
-          >
-            <EndorseIcon filled={endorsed} />
-            <span>Endorse</span>
-            <span className="text-gray-400">{post.endorsedBy.length}</span>
-          </button>
+
+          {post.notes && (
+            <p className="mb-3 whitespace-pre-wrap text-sm leading-relaxed text-ink-800">
+              {post.notes}
+            </p>
+          )}
+
+          {post.tags && post.tags.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {post.tags.map((t) => (
+                <TagPill
+                  key={t}
+                  tag={t}
+                  size="xs"
+                  active={selectedTags.includes(t)}
+                  onClick={() => {
+                    toggleSelectedTag(t);
+                    nav("/");
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          {tagged.length > 0 && (
+            <div className="mb-3 text-xs text-ink-500">
+              with{" "}
+              {tagged.map((u, i) => (
+                <span key={u!.id}>
+                  <span className="text-moss-600">@{u!.username}</span>
+                  {i < tagged.length - 1 ? ", " : ""}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-5 border-t border-cream-200 pt-3 text-sm text-ink-700">
+            <button
+              onClick={() => toggleLike(post.id)}
+              className={`flex items-center gap-1.5 transition-colors ${
+                liked ? "text-clay-600" : "hover:text-ink-900"
+              }`}
+            >
+              <HeartIcon filled={liked} />
+              <span className="font-medium">{post.likedBy.length}</span>
+            </button>
+            <div className="flex items-center gap-1.5">
+              <CommentIcon />
+              <span className="font-medium">{comments.length}</span>
+            </div>
+            <button
+              onClick={() => toggleEndorse(post.id)}
+              className={`ml-auto flex items-center gap-1.5 transition-colors ${
+                endorsed ? "text-moss-600" : "hover:text-ink-900"
+              }`}
+            >
+              <EndorseIcon filled={endorsed} />
+              <span className="font-medium">Endorse</span>
+            </button>
+          </div>
+
+          {post.endorsedBy.length > 0 && (
+            <div className="mt-3 rounded-2xl border border-cream-200 bg-cream-50 px-3 py-2.5">
+              <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                <span className="font-semibold uppercase tracking-wider text-moss-700">
+                  Endorsed by {post.endorsedBy.length}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {inNetworkEndorsers.map((u) => (
+                  <Link
+                    key={u.id}
+                    to={`/user/${u.id}`}
+                    className="flex items-center gap-1.5 rounded-full border border-cream-200 bg-white py-0.5 pl-0.5 pr-2.5 text-xs hover:border-moss-200 hover:bg-cream-100"
+                  >
+                    <Avatar user={u} size={20} />
+                    <span className="font-semibold text-ink-800">
+                      @{u.username}
+                    </span>
+                    {u.id === currentUser.id && (
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-moss-700">
+                        you
+                      </span>
+                    )}
+                  </Link>
+                ))}
+                {outsideEndorserCount > 0 && (
+                  <span className="text-xs italic text-ink-500">
+                    + {outsideEndorserCount}{" "}
+                    {outsideEndorserCount === 1 ? "person" : "people"} outside
+                    your network
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </article>
 
-      <section className="bg-gray-50 p-4">
-        <h3 className="mb-3 text-sm font-semibold text-gray-700">Comments</h3>
+      <section className="mt-3 px-4 pb-6">
+        <h3 className="display mb-3 text-lg font-semibold text-ink-900">
+          Comments
+        </h3>
         <div className="space-y-3">
           {comments.length === 0 && (
-            <p className="text-xs text-gray-500">No comments yet.</p>
+            <p className="text-xs text-ink-500">No comments yet.</p>
           )}
           {comments.map((c) => {
             const u = getUser(c.authorId);
             return (
-              <div key={c.id} className="flex gap-2">
-                <Avatar user={u} size={28} />
+              <div key={c.id} className="flex gap-2.5">
+                <Link to={`/user/${c.authorId}`}>
+                  <Avatar user={u} size={32} />
+                </Link>
                 <div className="flex-1">
-                  <div className="rounded-2xl bg-white px-3 py-2 shadow-sm">
-                    <div className="text-xs font-semibold text-gray-900">
+                  <div className="rounded-2xl rounded-tl-sm border border-cream-200 bg-white px-3.5 py-2 shadow-soft">
+                    <Link
+                      to={`/user/${c.authorId}`}
+                      className="text-xs font-semibold text-ink-900 hover:underline"
+                    >
                       @{u?.username}
-                    </div>
-                    <div className="text-sm text-gray-800">{c.text}</div>
+                    </Link>
+                    <div className="text-sm text-ink-800">{c.text}</div>
                   </div>
-                  <div className="mt-1 text-[10px] text-gray-400">
+                  <div className="mt-1 pl-1 text-[10px] uppercase tracking-wider text-ink-400">
                     {timeAgo(c.createdAt)}
                   </div>
                 </div>
@@ -174,20 +260,20 @@ export default function PostDetail() {
           })}
         </div>
 
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex items-center gap-2">
           <Avatar user={currentUser} size={32} />
-          <div className="flex flex-1 items-center gap-2 rounded-full border border-gray-300 bg-white px-3 py-1">
+          <div className="flex flex-1 items-center gap-2 rounded-full border border-cream-300 bg-white px-4 py-1.5 shadow-soft focus-within:border-moss-400">
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && submit()}
               placeholder="Add a comment..."
-              className="flex-1 bg-transparent text-sm placeholder-gray-400 focus:outline-none"
+              className="flex-1 bg-transparent text-sm placeholder-ink-400 focus:outline-none"
             />
             <button
               onClick={submit}
               disabled={!draft.trim()}
-              className="text-sm font-semibold text-brand-600 disabled:opacity-40"
+              className="text-sm font-semibold text-moss-600 disabled:opacity-40"
             >
               Send
             </button>
@@ -195,6 +281,19 @@ export default function PostDetail() {
         </div>
       </section>
     </div>
+  );
+}
+
+function PinIcon() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
+      <path
+        d="M12 2c-3.3 0-6 2.6-6 5.9 0 4.4 6 12.1 6 12.1s6-7.7 6-12.1C18 4.6 15.3 2 12 2z"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <circle cx="12" cy="8" r="2" stroke="currentColor" strokeWidth="2" />
+    </svg>
   );
 }
 

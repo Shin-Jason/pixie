@@ -1,7 +1,10 @@
 export type User = {
   id: string;
   username: string;
+  name: string;
   avatarColor: string;
+  avatarUrl?: string;
+  description?: string;
   friends: string[];
 };
 
@@ -23,6 +26,7 @@ export type Post = {
   notes: string;
   photos: string[];
   taggedUserIds: string[];
+  tags: string[];
   createdAt: number;
   likedBy: string[];
   endorsedBy: string[];
