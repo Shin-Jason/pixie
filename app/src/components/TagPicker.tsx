@@ -25,7 +25,7 @@ export default function TagPicker({
     onChange(
       selected.includes(tag)
         ? selected.filter((t) => t !== tag)
-        : [...selected, tag]
+        : [...selected, tag],
     );
   };
 

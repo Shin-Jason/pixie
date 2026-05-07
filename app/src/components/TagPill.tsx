@@ -24,7 +24,6 @@ export default function TagPill({
         onClick ? "transition hover:opacity-90" : ""
       }`}
     >
-      <span className={active ? "opacity-90" : "opacity-60"}>#</span>
       <span>{tag}</span>
       {active && (
         <span
