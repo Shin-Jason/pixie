@@ -23,7 +23,7 @@ import {
 } from "./seed";
 import { DEFAULT_TAGS, normalizeTag } from "./tags";
 
-const STORAGE_KEY = "geofeed.v5";
+const STORAGE_KEY = "pixie.v1";
 
 type Persisted = {
   users: User[];

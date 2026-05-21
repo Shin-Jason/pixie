@@ -231,7 +231,7 @@ export default function MapView() {
         )}
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
-            Trail
+            Pixie
           </p>
           <h1 className="display truncate text-3xl font-semibold leading-tight text-ink-900">
             {focusedPost ? focusedPost.title : "Explore"}

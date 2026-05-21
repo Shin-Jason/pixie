@@ -1,4 +1,4 @@
-# Trail
+# Pixie
 
 A geo-located photo-sharing platform for friends. Discover what people you know
 have done in a place, post your own spots, and save ideas for trips.
@@ -77,7 +77,7 @@ npm run build    # production build (verifies type-check)
 This is a **prototype**. There is no backend; everything runs in the browser:
 
 - **Storage**: all state (users, posts, comments, boards, recommendations, custom
-  tags, notification read-state) is persisted to `localStorage` under `geofeed.v5`.
+  tags, notification read-state) is persisted to `localStorage` under `pixie.v1`.
   No server, no auth, no real network calls.
 - **Auth**: there is no login. Switch which user you're "viewing as" via
   Profile → Settings → "View as" dropdown.
