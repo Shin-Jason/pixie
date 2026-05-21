@@ -21,9 +21,9 @@ export default function Boards() {
     [myBoards, currentUser.id]
   );
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!name.trim()) return;
-    createBoard(name, visibility, description);
+    await createBoard(name, visibility, description);
     setName("");
     setDescription("");
     setVisibility("private");

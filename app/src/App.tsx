@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import AppShell from "./components/AppShell";
+import { AuthProvider, useAuth } from "./data/AuthProvider";
 import { StoreProvider } from "./data/store";
 import Feed from "./screens/Feed";
 import MapView from "./screens/MapView";
@@ -11,10 +12,33 @@ import Notifications from "./screens/Notifications";
 import PlaceDetail from "./screens/PlaceDetail";
 import Profile from "./screens/Profile";
 import UserProfile from "./screens/UserProfile";
+import Login from "./screens/Login";
+import PickUsername from "./screens/PickUsername";
 
 export default function App() {
   return (
-    <StoreProvider>
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
+  );
+}
+
+function AppRoutes() {
+  const { firebaseUser, trailUser, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-cream-50">
+        <p className="text-sm text-ink-400">Loading…</p>
+      </div>
+    );
+  }
+
+  if (!firebaseUser) return <Login />;
+  if (!trailUser) return <PickUsername />;
+
+  return (
+    <StoreProvider authUser={trailUser}>
       <BrowserRouter>
         <Routes>
           <Route element={<AppShell />}>

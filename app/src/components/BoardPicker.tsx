@@ -16,10 +16,10 @@ export default function BoardPicker({
   const [name, setName] = useState("");
   const [visibility, setVisibility] = useState<BoardVisibility>("private");
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const b = createBoard(trimmed, visibility);
+    const b = await createBoard(trimmed, visibility);
     togglePostInBoard(b.id, postId);
     setName("");
     setCreating(false);
