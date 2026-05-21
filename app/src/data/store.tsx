@@ -36,6 +36,56 @@ function clean<T extends object>(obj: T): T {
   return Object.fromEntries(
     Object.entries(obj).filter(([, v]) => v !== undefined)
   ) as T;
+const STORAGE_KEY = "pixie.v1";
+
+type Persisted = {
+  users: User[];
+  posts: Post[];
+  comments: Comment[];
+  boards: Board[];
+  notificationsLastReadAt: Record<string, number>;
+  currentUserId: string;
+  customTags: string[];
+};
+
+function load(): Persisted {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Persisted>;
+      return {
+        users: parsed.users ?? seedUsers,
+        posts: (parsed.posts ?? seedPosts).map((p) => ({
+          ...p,
+          tags: p.tags ?? [],
+        })),
+        comments: parsed.comments ?? seedComments,
+        boards: parsed.boards ?? seedBoards,
+        notificationsLastReadAt: parsed.notificationsLastReadAt ?? {},
+        currentUserId: parsed.currentUserId ?? "u1",
+        customTags: parsed.customTags ?? [],
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    users: seedUsers,
+    posts: seedPosts,
+    comments: seedComments,
+    boards: seedBoards,
+    notificationsLastReadAt: {},
+    currentUserId: "u1",
+    customTags: [],
+  };
+}
+
+function save(state: Persisted) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore
+  }
 }
 
 type StoreValue = {

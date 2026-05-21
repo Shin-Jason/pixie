@@ -65,7 +65,7 @@ export default function Feed() {
         <div className="flex items-end justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
-              Trail
+              Pixie
             </p>
             <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
               Hi, {currentUser.name.split(" ")[0]}

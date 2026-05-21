@@ -30,7 +30,7 @@ export default function Profile() {
     <div>
       <header className="sticky top-0 z-20 border-b border-cream-300/60 bg-cream-50/95 px-5 pt-5 pb-3 backdrop-blur">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
-          Trail
+          Pixie
         </p>
         <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
           Profile
