@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { signOut } from "firebase/auth";
+import { auth } from "../firebase";
 import { useStore } from "../data/store";
 import Avatar from "../components/Avatar";
 import BookmarkIcon from "../components/BookmarkIcon";
@@ -13,7 +15,6 @@ export default function Profile() {
     currentUser,
     users,
     posts,
-    setCurrentUserId,
     toggleFriend,
     resetData,
   } = useStore();
@@ -171,22 +172,6 @@ export default function Profile() {
         />
         {section === "settings" && (
           <div className="space-y-3 border-t border-cream-200 bg-cream-100/60 px-4 py-4">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-500">
-                View as (demo only)
-              </label>
-              <select
-                value={currentUser.id}
-                onChange={(e) => setCurrentUserId(e.target.value)}
-                className="w-full rounded-xl border border-cream-300 bg-white p-2.5 text-sm font-medium text-ink-800"
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    @{u.username}
-                  </option>
-                ))}
-              </select>
-            </div>
             <button
               onClick={() => {
                 if (confirm("Reset all demo data?")) resetData();
@@ -194,6 +179,12 @@ export default function Profile() {
               className="w-full rounded-xl border border-clay-300/50 bg-white px-3 py-2 text-sm font-semibold text-clay-600 hover:bg-clay-50"
             >
               Reset demo data
+            </button>
+            <button
+              onClick={() => signOut(auth)}
+              className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm font-semibold text-ink-700 hover:bg-cream-50"
+            >
+              Sign out
             </button>
           </div>
         )}

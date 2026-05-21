@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import L from "leaflet";
 import {
@@ -8,6 +8,8 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
+import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { storage } from "../firebase";
 import { useStore } from "../data/store";
 import TagPicker from "../components/TagPicker";
 
@@ -50,53 +52,76 @@ export default function NewPost() {
   const [title, setTitle] = useState("");
   const [locationName, setLocationName] = useState("");
   const [notes, setNotes] = useState("");
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photoItems, setPhotoItems] = useState<{ file: File; preview: string }[]>([]);
   const [coords, setCoords] = useState<[number, number] | null>(null);
   const [taggedUserIds, setTaggedUserIds] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [showMap, setShowMap] = useState(false);
   const [showUserTagPicker, setShowUserTagPicker] = useState(false);
   const [showTagPicker, setShowTagPicker] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Revoke blob URLs on unmount to avoid memory leaks
+  useEffect(() => {
+    return () => photoItems.forEach((p) => URL.revokeObjectURL(p.preview));
+  }, [photoItems]);
 
   const friends = users.filter((u) => currentUser.friends.includes(u.id));
 
   const handleFiles = (files: FileList | null) => {
     if (!files) return;
-    Array.from(files).forEach((f) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setPhotos((prev) => [...prev, reader.result as string]);
-          if (!coords) {
-            setCoords([
-              37.42 + (Math.random() - 0.5) * 0.05,
-              -122.17 + (Math.random() - 0.5) * 0.05,
-            ]);
-          }
-        }
-      };
-      reader.readAsDataURL(f);
+    const newItems = Array.from(files).map((f) => ({
+      file: f,
+      preview: URL.createObjectURL(f),
+    }));
+    setPhotoItems((prev) => [...prev, ...newItems]);
+    if (!coords) {
+      setCoords([
+        37.42 + (Math.random() - 0.5) * 0.05,
+        -122.17 + (Math.random() - 0.5) * 0.05,
+      ]);
+    }
+  };
+
+  const removePhoto = (idx: number) => {
+    setPhotoItems((prev) => {
+      URL.revokeObjectURL(prev[idx].preview);
+      return prev.filter((_, i) => i !== idx);
     });
   };
 
-  const removePhoto = (idx: number) =>
-    setPhotos((p) => p.filter((_, i) => i !== idx));
+  const canPost = title.trim() && coords && photoItems.length > 0;
 
-  const canPost = title.trim() && coords && photos.length > 0;
-
-  const submit = () => {
-    if (!canPost || !coords) return;
-    const post = addPost({
-      title: title.trim(),
-      locationName: locationName.trim() || "Unknown location",
-      lat: coords[0],
-      lng: coords[1],
-      notes: notes.trim(),
-      photos,
-      taggedUserIds,
-      tags,
-    });
-    nav(`/post/${post.id}`);
+  const submit = async () => {
+    if (!canPost || !coords || submitting) return;
+    setSubmitting(true);
+    try {
+      const uploadId = Date.now();
+      const photoUrls = await Promise.all(
+        photoItems.map(async ({ file }) => {
+          const storageRef = ref(
+            storage,
+            `posts/${currentUser.id}/${uploadId}/${file.name}`
+          );
+          await uploadBytes(storageRef, file);
+          return getDownloadURL(storageRef);
+        })
+      );
+      const post = await addPost({
+        title: title.trim(),
+        locationName: locationName.trim() || "Unknown location",
+        lat: coords[0],
+        lng: coords[1],
+        notes: notes.trim(),
+        photos: photoUrls,
+        taggedUserIds,
+        tags,
+      });
+      nav(`/post/${post.id}`);
+    } catch (e) {
+      console.error("Failed to post:", e);
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -111,10 +136,10 @@ export default function NewPost() {
         <h1 className="display text-lg font-semibold text-ink-900">New Spot</h1>
         <button
           onClick={submit}
-          disabled={!canPost}
+          disabled={!canPost || submitting}
           className="rounded-full bg-moss-700 px-4 py-1.5 text-sm font-semibold text-cream-50 shadow-soft transition hover:bg-moss-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Post
+          {submitting ? "Posting…" : "Post"}
         </button>
       </header>
 
@@ -229,10 +254,10 @@ export default function NewPost() {
             Photos
           </label>
           <div className="flex flex-wrap gap-2">
-            {photos.map((p, i) => (
+            {photoItems.map(({ preview }, i) => (
               <div key={i} className="relative">
                 <img
-                  src={p}
+                  src={preview}
                   alt=""
                   className="h-20 w-20 rounded-2xl object-cover shadow-soft"
                 />

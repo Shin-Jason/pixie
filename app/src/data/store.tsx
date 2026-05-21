@@ -7,6 +7,20 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  addDoc,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  updateDoc,
+} from "firebase/firestore";
+import { db } from "../firebase";
 import type {
   Board,
   BoardVisibility,
@@ -15,64 +29,13 @@ import type {
   Post,
   User,
 } from "./types";
-import {
-  seedBoards,
-  seedComments,
-  seedPosts,
-  seedUsers,
-} from "./seed";
 import { DEFAULT_TAGS, normalizeTag } from "./tags";
 
-const STORAGE_KEY = "geofeed.v5";
-
-type Persisted = {
-  users: User[];
-  posts: Post[];
-  comments: Comment[];
-  boards: Board[];
-  notificationsLastReadAt: Record<string, number>;
-  currentUserId: string;
-  customTags: string[];
-};
-
-function load(): Persisted {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Persisted>;
-      return {
-        users: parsed.users ?? seedUsers,
-        posts: (parsed.posts ?? seedPosts).map((p) => ({
-          ...p,
-          tags: p.tags ?? [],
-        })),
-        comments: parsed.comments ?? seedComments,
-        boards: parsed.boards ?? seedBoards,
-        notificationsLastReadAt: parsed.notificationsLastReadAt ?? {},
-        currentUserId: parsed.currentUserId ?? "u1",
-        customTags: parsed.customTags ?? [],
-      };
-    }
-  } catch {
-    // ignore
-  }
-  return {
-    users: seedUsers,
-    posts: seedPosts,
-    comments: seedComments,
-    boards: seedBoards,
-    notificationsLastReadAt: {},
-    currentUserId: "u1",
-    customTags: [],
-  };
-}
-
-function save(state: Persisted) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore
-  }
+// Strip undefined values so Firestore doesn't reject the write
+function clean<T extends object>(obj: T): T {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, v]) => v !== undefined)
+  ) as T;
 }
 
 type StoreValue = {
@@ -82,7 +45,6 @@ type StoreValue = {
   boards: Board[];
   currentUser: User;
   currentUserId: string;
-  setCurrentUserId: (id: string) => void;
   visiblePosts: Post[];
   allTags: string[];
   customTags: string[];
@@ -94,25 +56,30 @@ type StoreValue = {
   getCommentsFor: (postId: string) => Comment[];
   addPost: (
     p: Omit<Post, "id" | "createdAt" | "likedBy" | "endorsedBy" | "authorId">
-  ) => Post;
+  ) => Promise<Post>;
   addComment: (postId: string, text: string) => void;
   toggleLike: (postId: string) => void;
   toggleEndorse: (postId: string, note?: string) => void;
   setEndorsementNote: (postId: string, note: string) => void;
   toggleFriend: (userId: string) => void;
-  // Boards
   myBoards: Board[];
   boardsVisibleTo: (userId: string) => Board[];
   publicBoardsByUser: (userId: string) => Board[];
   getBoard: (boardId: string) => Board | undefined;
-  createBoard: (name: string, visibility: BoardVisibility, description?: string) => Board;
-  updateBoard: (boardId: string, partial: Partial<Pick<Board, "name" | "description" | "visibility">>) => void;
+  createBoard: (
+    name: string,
+    visibility: BoardVisibility,
+    description?: string
+  ) => Promise<Board>;
+  updateBoard: (
+    boardId: string,
+    partial: Partial<Pick<Board, "name" | "description" | "visibility">>
+  ) => void;
   deleteBoard: (boardId: string) => void;
   togglePostInBoard: (boardId: string, postId: string) => void;
   isPostInBoard: (boardId: string, postId: string) => boolean;
   postIsSavedAnywhere: (postId: string) => boolean;
   toggleBoardCollaborator: (boardId: string, userId: string) => void;
-  // Notifications
   notifications: NotificationItem[];
   unreadNotificationCount: number;
   notificationsLastReadAt: number;
@@ -122,257 +89,289 @@ type StoreValue = {
 
 const StoreContext = createContext<StoreValue | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<Persisted>(() => load());
+export function StoreProvider({
+  children,
+  authUser,
+}: {
+  children: ReactNode;
+  authUser: User;
+}) {
+  const [users, setUsers] = useState<User[]>([authUser]);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [boards, setBoards] = useState<Board[]>([]);
+  const [customTags, setCustomTags] = useState<string[]>([]);
+  const [lastNotificationReadAt, setLastNotificationReadAt] = useState(0);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
+  const [usersReady, setUsersReady] = useState(false);
+  const [postsReady, setPostsReady] = useState(false);
+  const [commentsReady, setCommentsReady] = useState(false);
+  const [boardsReady, setBoardsReady] = useState(false);
+  const ready = usersReady && postsReady && commentsReady && boardsReady;
+
   useEffect(() => {
-    save(state);
-  }, [state]);
+    setUsersReady(false);
+    setPostsReady(false);
+    setCommentsReady(false);
+    setBoardsReady(false);
 
-  const toggleSelectedTag = useCallback((tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    const unsubs: (() => void)[] = [];
+
+    unsubs.push(
+      onSnapshot(collection(db, "users"), (snap) => {
+        setUsers(snap.docs.map((d) => ({ id: d.id, ...d.data() } as User)));
+        const me = snap.docs.find((d) => d.id === authUser.id);
+        if (me) {
+          const data = me.data();
+          setCustomTags(data.customTags ?? []);
+          setLastNotificationReadAt(data.lastNotificationReadAt ?? 0);
+        }
+        setUsersReady(true);
+      })
     );
-  }, []);
 
-  const clearSelectedTags = useCallback(() => setSelectedTags([]), []);
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, "posts"), orderBy("createdAt", "desc")),
+        (snap) => {
+          setPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Post)));
+          setPostsReady(true);
+        }
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(collection(db, "comments"), (snap) => {
+        setComments(
+          snap.docs.map((d) => ({ id: d.id, ...d.data() } as Comment))
+        );
+        setCommentsReady(true);
+      })
+    );
+
+    unsubs.push(
+      onSnapshot(collection(db, "boards"), (snap) => {
+        const all = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Board));
+        setBoards(all);
+        // Create the default "Saved" board if this user has none
+        const hasDefault = all.some(
+          (b) => b.ownerId === authUser.id && b.isDefault
+        );
+        if (!hasDefault) {
+          addDoc(collection(db, "boards"), {
+            ownerId: authUser.id,
+            name: "Saved",
+            visibility: "private",
+            collaboratorIds: [],
+            postIds: [],
+            postAddedAt: {},
+            createdAt: Date.now(),
+            isDefault: true,
+          });
+        }
+        setBoardsReady(true);
+      })
+    );
+
+    return () => unsubs.forEach((u) => u());
+  }, [authUser.id]);
 
   const currentUser = useMemo(
-    () =>
-      state.users.find((u) => u.id === state.currentUserId) ?? state.users[0],
-    [state.users, state.currentUserId]
+    () => users.find((u) => u.id === authUser.id) ?? authUser,
+    [users, authUser]
   );
 
   const visiblePosts = useMemo(() => {
     const friendSet = new Set([currentUser.id, ...currentUser.friends]);
-    return state.posts
-      .filter((p) => friendSet.has(p.authorId))
-      .sort((a, b) => b.createdAt - a.createdAt);
-  }, [state.posts, currentUser]);
+    return posts.filter((p) => friendSet.has(p.authorId));
+  }, [posts, currentUser]);
 
   const getUser = useCallback(
-    (id: string) => state.users.find((u) => u.id === id),
-    [state.users]
+    (id: string) => users.find((u) => u.id === id),
+    [users]
   );
 
   const getCommentsFor = useCallback(
     (postId: string) =>
-      state.comments
+      comments
         .filter((c) => c.postId === postId)
         .sort((a, b) => a.createdAt - b.createdAt),
-    [state.comments]
+    [comments]
   );
 
-  const addPost: StoreValue["addPost"] = useCallback(
-    (p) => {
-      const post: Post = {
+  const addPost = useCallback(
+    async (
+      p: Omit<Post, "id" | "createdAt" | "likedBy" | "endorsedBy" | "authorId">
+    ): Promise<Post> => {
+      const data = clean({
         ...p,
-        id: `p_${Date.now()}`,
-        authorId: currentUser.id,
+        authorId: authUser.id,
         createdAt: Date.now(),
         likedBy: [],
         endorsedBy: [],
-      };
-      setState((s) => ({ ...s, posts: [post, ...s.posts] }));
-      return post;
+      });
+      const ref = await addDoc(collection(db, "posts"), data);
+      return { id: ref.id, ...data } as Post;
     },
-    [currentUser.id]
+    [authUser.id]
   );
 
   const addComment = useCallback(
     (postId: string, text: string) => {
-      const comment: Comment = {
-        id: `c_${Date.now()}`,
+      addDoc(collection(db, "comments"), {
         postId,
-        authorId: currentUser.id,
+        authorId: authUser.id,
         text,
         createdAt: Date.now(),
-      };
-      setState((s) => ({ ...s, comments: [...s.comments, comment] }));
+      });
     },
-    [currentUser.id]
+    [authUser.id]
   );
 
   const toggleLike = useCallback(
     (postId: string) => {
-      setState((s) => ({
-        ...s,
-        posts: s.posts.map((p) => {
-          if (p.id !== postId) return p;
-          const has = p.likedBy.includes(currentUser.id);
-          return {
-            ...p,
-            likedBy: has
-              ? p.likedBy.filter((id) => id !== currentUser.id)
-              : [...p.likedBy, currentUser.id],
-          };
-        }),
-      }));
+      const post = posts.find((p) => p.id === postId);
+      if (!post) return;
+      const has = post.likedBy.includes(authUser.id);
+      updateDoc(doc(db, "posts", postId), {
+        likedBy: has ? arrayRemove(authUser.id) : arrayUnion(authUser.id),
+      });
     },
-    [currentUser.id]
+    [posts, authUser.id]
   );
 
   const toggleEndorse = useCallback(
     (postId: string, note?: string) => {
-      setState((s) => ({
-        ...s,
-        posts: s.posts.map((p) => {
-          if (p.id !== postId) return p;
-          const has = p.endorsedBy.includes(currentUser.id);
-          if (has) {
-            const meta = { ...(p.endorsementMeta ?? {}) };
-            delete meta[currentUser.id];
-            return {
-              ...p,
-              endorsedBy: p.endorsedBy.filter((id) => id !== currentUser.id),
-              endorsementMeta: meta,
-            };
-          } else {
-            const meta = { ...(p.endorsementMeta ?? {}) };
-            meta[currentUser.id] = {
-              note: note?.trim() || undefined,
-              createdAt: Date.now(),
-            };
-            return {
-              ...p,
-              endorsedBy: [...p.endorsedBy, currentUser.id],
-              endorsementMeta: meta,
-            };
-          }
-        }),
-      }));
+      const post = posts.find((p) => p.id === postId);
+      if (!post) return;
+      const has = post.endorsedBy.includes(authUser.id);
+      if (has) {
+        updateDoc(doc(db, "posts", postId), {
+          endorsedBy: arrayRemove(authUser.id),
+          [`endorsementMeta.${authUser.id}`]: deleteField(),
+        });
+      } else {
+        const meta = clean({
+          createdAt: Date.now(),
+          ...(note?.trim() ? { note: note.trim() } : {}),
+        });
+        updateDoc(doc(db, "posts", postId), {
+          endorsedBy: arrayUnion(authUser.id),
+          [`endorsementMeta.${authUser.id}`]: meta,
+        });
+      }
     },
-    [currentUser.id]
+    [posts, authUser.id]
   );
 
   const setEndorsementNote = useCallback(
     (postId: string, note: string) => {
-      setState((s) => ({
-        ...s,
-        posts: s.posts.map((p) => {
-          if (p.id !== postId) return p;
-          if (!p.endorsedBy.includes(currentUser.id)) return p;
-          const meta = { ...(p.endorsementMeta ?? {}) };
-          const trimmed = note.trim();
-          meta[currentUser.id] = {
-            note: trimmed || undefined,
-            createdAt: meta[currentUser.id]?.createdAt ?? Date.now(),
-          };
-          return { ...p, endorsementMeta: meta };
-        }),
-      }));
+      const post = posts.find((p) => p.id === postId);
+      if (!post || !post.endorsedBy.includes(authUser.id)) return;
+      const existing = post.endorsementMeta?.[authUser.id];
+      updateDoc(doc(db, "posts", postId), {
+        [`endorsementMeta.${authUser.id}.note`]:
+          note.trim() || deleteField(),
+        [`endorsementMeta.${authUser.id}.createdAt`]:
+          existing?.createdAt ?? Date.now(),
+      });
     },
-    [currentUser.id]
+    [posts, authUser.id]
   );
 
   const toggleFriend = useCallback(
     (userId: string) => {
-      if (userId === currentUser.id) return;
-      setState((s) => ({
-        ...s,
-        users: s.users.map((u) => {
-          if (u.id !== currentUser.id) return u;
-          const has = u.friends.includes(userId);
-          return {
-            ...u,
-            friends: has
-              ? u.friends.filter((id) => id !== userId)
-              : [...u.friends, userId],
-          };
-        }),
-      }));
+      if (userId === authUser.id) return;
+      const has = currentUser.friends.includes(userId);
+      updateDoc(doc(db, "users", authUser.id), {
+        friends: has ? arrayRemove(userId) : arrayUnion(userId),
+      });
     },
-    [currentUser.id]
+    [authUser.id, currentUser.friends]
   );
 
-  const setCurrentUserId = useCallback((id: string) => {
-    setState((s) => ({ ...s, currentUserId: id }));
-  }, []);
-
-  const resetData = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
-    setState({
-      users: seedUsers,
-      posts: seedPosts,
-      comments: seedComments,
-      boards: seedBoards,
-      notificationsLastReadAt: {},
-      currentUserId: "u1",
-      customTags: [],
-    });
-  }, []);
+  const addCustomTag = useCallback(
+    (raw: string): string | null => {
+      const tag = normalizeTag(raw);
+      if (!tag) return null;
+      if (new Set([...DEFAULT_TAGS, ...customTags]).has(tag)) return tag;
+      updateDoc(doc(db, "users", authUser.id), {
+        customTags: arrayUnion(tag),
+      });
+      return tag;
+    },
+    [authUser.id, customTags]
+  );
 
   const allTags = useMemo(() => {
     const fromPosts = new Set<string>();
-    state.posts.forEach((p) => p.tags?.forEach((t) => fromPosts.add(t)));
-    const all = new Set<string>([
-      ...DEFAULT_TAGS,
-      ...state.customTags,
-      ...fromPosts,
-    ]);
-    return Array.from(all).sort();
-  }, [state.customTags, state.posts]);
+    posts.forEach((p) => p.tags?.forEach((t) => fromPosts.add(t)));
+    return Array.from(
+      new Set([...DEFAULT_TAGS, ...customTags, ...fromPosts])
+    ).sort();
+  }, [customTags, posts]);
 
-  const addCustomTag = useCallback((raw: string): string | null => {
-    const tag = normalizeTag(raw);
-    if (!tag) return null;
-    setState((s) => {
-      const existing = new Set<string>([
-        ...DEFAULT_TAGS,
-        ...s.customTags,
-      ]);
-      if (existing.has(tag)) return s;
-      return { ...s, customTags: [...s.customTags, tag] };
-    });
-    return tag;
-  }, []);
+  const toggleSelectedTag = useCallback(
+    (tag: string) =>
+      setSelectedTags((prev) =>
+        prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+      ),
+    []
+  );
 
-  // ─── Boards ─────────────────────────────────────────────────────────────
-  const myBoards = useMemo(() => {
-    return state.boards
-      .filter(
-        (b) =>
-          b.ownerId === currentUser.id ||
-          b.collaboratorIds.includes(currentUser.id)
-      )
-      .sort((a, b) => {
-        if (a.isDefault) return -1;
-        if (b.isDefault) return 1;
-        return b.createdAt - a.createdAt;
-      });
-  }, [state.boards, currentUser.id]);
+  const clearSelectedTags = useCallback(() => setSelectedTags([]), []);
+
+  // ─── Boards ───────────────────────────────────────────────────────────────
+
+  const myBoards = useMemo(
+    () =>
+      boards
+        .filter(
+          (b) =>
+            b.ownerId === currentUser.id ||
+            b.collaboratorIds.includes(currentUser.id)
+        )
+        .sort((a, b) => {
+          if (a.isDefault) return -1;
+          if (b.isDefault) return 1;
+          return b.createdAt - a.createdAt;
+        }),
+    [boards, currentUser.id]
+  );
 
   const boardsVisibleTo = useCallback(
-    (userId: string) => {
-      return state.boards.filter((b) => {
-        if (b.ownerId === userId) return true;
-        if (b.collaboratorIds.includes(userId)) return true;
-        if (b.visibility === "public") return true;
-        return false;
-      });
-    },
-    [state.boards]
+    (userId: string) =>
+      boards.filter(
+        (b) =>
+          b.ownerId === userId ||
+          b.collaboratorIds.includes(userId) ||
+          b.visibility === "public"
+      ),
+    [boards]
   );
 
   const publicBoardsByUser = useCallback(
     (userId: string) =>
-      state.boards
+      boards
         .filter((b) => b.ownerId === userId && b.visibility === "public")
         .sort((a, b) => b.createdAt - a.createdAt),
-    [state.boards]
+    [boards]
   );
 
   const getBoard = useCallback(
-    (boardId: string) => state.boards.find((b) => b.id === boardId),
-    [state.boards]
+    (boardId: string) => boards.find((b) => b.id === boardId),
+    [boards]
   );
 
-  const createBoard = useCallback<StoreValue["createBoard"]>(
-    (name, visibility, description) => {
-      const board: Board = {
-        id: `b_${Date.now()}`,
-        ownerId: currentUser.id,
+  const createBoard = useCallback(
+    async (
+      name: string,
+      visibility: BoardVisibility,
+      description?: string
+    ): Promise<Board> => {
+      const data = clean({
+        ownerId: authUser.id,
         name: name.trim() || "New board",
         description: description?.trim() || undefined,
         visibility,
@@ -380,124 +379,97 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         postIds: [],
         postAddedAt: {},
         createdAt: Date.now(),
-      };
-      setState((s) => ({ ...s, boards: [board, ...s.boards] }));
-      return board;
+      });
+      const ref = await addDoc(collection(db, "boards"), data);
+      return { id: ref.id, ...data } as Board;
     },
-    [currentUser.id]
+    [authUser.id]
   );
 
-  const updateBoard = useCallback<StoreValue["updateBoard"]>(
-    (boardId, partial) => {
-      setState((s) => ({
-        ...s,
-        boards: s.boards.map((b) =>
-          b.id === boardId && b.ownerId === currentUser.id
-            ? { ...b, ...partial, name: partial.name ?? b.name }
-            : b
-        ),
-      }));
+  const updateBoard = useCallback(
+    (
+      boardId: string,
+      partial: Partial<Pick<Board, "name" | "description" | "visibility">>
+    ) => {
+      const b = boards.find((b) => b.id === boardId);
+      if (!b || b.ownerId !== authUser.id) return;
+      updateDoc(doc(db, "boards", boardId), clean(partial));
     },
-    [currentUser.id]
+    [boards, authUser.id]
   );
 
   const deleteBoard = useCallback(
     (boardId: string) => {
-      setState((s) => ({
-        ...s,
-        boards: s.boards.filter(
-          (b) =>
-            !(
-              b.id === boardId &&
-              b.ownerId === currentUser.id &&
-              !b.isDefault
-            )
-        ),
-      }));
+      const b = boards.find((b) => b.id === boardId);
+      if (!b || b.ownerId !== authUser.id || b.isDefault) return;
+      deleteDoc(doc(db, "boards", boardId));
     },
-    [currentUser.id]
+    [boards, authUser.id]
   );
 
   const togglePostInBoard = useCallback(
     (boardId: string, postId: string) => {
-      setState((s) => ({
-        ...s,
-        boards: s.boards.map((b) => {
-          if (b.id !== boardId) return b;
-          // Owner OR collaborator can save/unsave
-          const canEdit =
-            b.ownerId === currentUser.id ||
-            b.collaboratorIds.includes(currentUser.id);
-          if (!canEdit) return b;
-          const has = b.postIds.includes(postId);
-          if (has) {
-            const { [postId]: _removed, ...rest } = b.postAddedAt;
-            void _removed;
-            return {
-              ...b,
-              postIds: b.postIds.filter((id) => id !== postId),
-              postAddedAt: rest,
-            };
-          }
-          return {
-            ...b,
-            postIds: [postId, ...b.postIds],
-            postAddedAt: { ...b.postAddedAt, [postId]: Date.now() },
-          };
-        }),
-      }));
+      const b = boards.find((b) => b.id === boardId);
+      if (!b) return;
+      const canEdit =
+        b.ownerId === authUser.id || b.collaboratorIds.includes(authUser.id);
+      if (!canEdit) return;
+      const has = b.postIds.includes(postId);
+      if (has) {
+        updateDoc(doc(db, "boards", boardId), {
+          postIds: arrayRemove(postId),
+          [`postAddedAt.${postId}`]: deleteField(),
+        });
+      } else {
+        updateDoc(doc(db, "boards", boardId), {
+          postIds: arrayUnion(postId),
+          [`postAddedAt.${postId}`]: Date.now(),
+        });
+      }
     },
-    [currentUser.id]
+    [boards, authUser.id]
   );
 
   const isPostInBoard = useCallback(
     (boardId: string, postId: string) => {
-      const b = state.boards.find((x) => x.id === boardId);
+      const b = boards.find((x) => x.id === boardId);
       return b ? b.postIds.includes(postId) : false;
     },
-    [state.boards]
+    [boards]
   );
 
   const postIsSavedAnywhere = useCallback(
-    (postId: string) => {
-      return state.boards.some(
+    (postId: string) =>
+      boards.some(
         (b) =>
-          (b.ownerId === currentUser.id ||
-            b.collaboratorIds.includes(currentUser.id)) &&
+          (b.ownerId === authUser.id ||
+            b.collaboratorIds.includes(authUser.id)) &&
           b.postIds.includes(postId)
-      );
-    },
-    [state.boards, currentUser.id]
+      ),
+    [boards, authUser.id]
   );
 
   const toggleBoardCollaborator = useCallback(
     (boardId: string, userId: string) => {
-      setState((s) => ({
-        ...s,
-        boards: s.boards.map((b) => {
-          if (b.id !== boardId || b.ownerId !== currentUser.id) return b;
-          const has = b.collaboratorIds.includes(userId);
-          return {
-            ...b,
-            collaboratorIds: has
-              ? b.collaboratorIds.filter((id) => id !== userId)
-              : [...b.collaboratorIds, userId],
-          };
-        }),
-      }));
+      const b = boards.find((b) => b.id === boardId);
+      if (!b || b.ownerId !== authUser.id) return;
+      const has = b.collaboratorIds.includes(userId);
+      updateDoc(doc(db, "boards", boardId), {
+        collaboratorIds: has ? arrayRemove(userId) : arrayUnion(userId),
+      });
     },
-    [currentUser.id]
+    [boards, authUser.id]
   );
 
-  // ─── Notifications (derived) ────────────────────────────────────────────
+  // ─── Notifications (derived) ──────────────────────────────────────────────
+
   const notifications = useMemo<NotificationItem[]>(() => {
-    const me = currentUser.id;
+    const me = authUser.id;
     const list: NotificationItem[] = [];
 
-    // Comments on my posts
-    for (const c of state.comments) {
+    for (const c of comments) {
       if (c.authorId === me) continue;
-      const post = state.posts.find((p) => p.id === c.postId);
+      const post = posts.find((p) => p.id === c.postId);
       if (!post || post.authorId !== me) continue;
       list.push({
         id: `n_c_${c.id}`,
@@ -509,8 +481,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     }
 
-    // Recommendations on my posts (with notes/timestamps if available)
-    for (const post of state.posts) {
+    for (const post of posts) {
       if (post.authorId !== me) continue;
       for (const userId of post.endorsedBy) {
         if (userId === me) continue;
@@ -526,10 +497,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Tag mentions on me
-    for (const post of state.posts) {
-      if (post.authorId === me) continue;
-      if (!post.taggedUserIds.includes(me)) continue;
+    for (const post of posts) {
+      if (post.authorId === me || !post.taggedUserIds.includes(me)) continue;
       list.push({
         id: `n_t_${post.id}`,
         type: "tag",
@@ -539,12 +508,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     }
 
-    // Saves of my posts to public boards
-    for (const board of state.boards) {
-      if (board.visibility !== "public") continue;
-      if (board.ownerId === me) continue;
+    for (const board of boards) {
+      if (board.visibility !== "public" || board.ownerId === me) continue;
       for (const postId of board.postIds) {
-        const post = state.posts.find((p) => p.id === postId);
+        const post = posts.find((p) => p.id === postId);
         if (!post || post.authorId !== me) continue;
         list.push({
           id: `n_s_${board.id}_${postId}`,
@@ -558,10 +525,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Collaborator additions to me
-    for (const board of state.boards) {
-      if (!board.collaboratorIds.includes(me)) continue;
-      if (board.ownerId === me) continue;
+    for (const board of boards) {
+      if (!board.collaboratorIds.includes(me) || board.ownerId === me) continue;
       list.push({
         id: `n_collab_${board.id}`,
         type: "collab",
@@ -573,34 +538,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     return list.sort((a, b) => b.createdAt - a.createdAt).slice(0, 50);
-  }, [state.comments, state.posts, state.boards, currentUser.id]);
+  }, [comments, posts, boards, authUser.id]);
 
-  const unreadNotificationCount = useMemo(() => {
-    const lastRead = state.notificationsLastReadAt[currentUser.id] ?? 0;
-    return notifications.filter((n) => n.createdAt > lastRead).length;
-  }, [notifications, state.notificationsLastReadAt, currentUser.id]);
+  const unreadNotificationCount = useMemo(
+    () =>
+      notifications.filter((n) => n.createdAt > lastNotificationReadAt).length,
+    [notifications, lastNotificationReadAt]
+  );
 
   const markNotificationsRead = useCallback(() => {
-    setState((s) => ({
-      ...s,
-      notificationsLastReadAt: {
-        ...s.notificationsLastReadAt,
-        [currentUser.id]: Date.now(),
-      },
-    }));
-  }, [currentUser.id]);
+    updateDoc(doc(db, "users", authUser.id), {
+      lastNotificationReadAt: Date.now(),
+    });
+  }, [authUser.id]);
+
+  const resetData = useCallback(() => {
+    console.warn("Reset is not available with Firestore backend.");
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-cream-50">
+        <p className="text-sm text-ink-400">Loading…</p>
+      </div>
+    );
+  }
 
   const value: StoreValue = {
-    users: state.users,
-    posts: state.posts,
-    comments: state.comments,
-    boards: state.boards,
+    users,
+    posts,
+    comments,
+    boards,
     currentUser,
-    currentUserId: state.currentUserId,
-    setCurrentUserId,
+    currentUserId: authUser.id,
     visiblePosts,
     allTags,
-    customTags: state.customTags,
+    customTags,
     addCustomTag,
     selectedTags,
     toggleSelectedTag,
@@ -626,8 +599,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toggleBoardCollaborator,
     notifications,
     unreadNotificationCount,
-    notificationsLastReadAt:
-      state.notificationsLastReadAt[currentUser.id] ?? 0,
+    notificationsLastReadAt: lastNotificationReadAt,
     markNotificationsRead,
     resetData,
   };
