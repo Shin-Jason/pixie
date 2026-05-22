@@ -24,7 +24,7 @@ export default function App() {
 }
 
 function AppRoutes() {
-  const { firebaseUser, trailUser, loading } = useAuth();
+  const { firebaseUser, pixieUser, loading } = useAuth();
 
   if (loading) {
     return (
@@ -35,10 +35,10 @@ function AppRoutes() {
   }
 
   if (!firebaseUser) return <Login />;
-  if (!trailUser) return <PickUsername />;
+  if (!pixieUser) return <PickUsername />;
 
   return (
-    <StoreProvider authUser={trailUser}>
+    <StoreProvider authUser={pixieUser}>
       <BrowserRouter>
         <Routes>
           <Route element={<AppShell />}>

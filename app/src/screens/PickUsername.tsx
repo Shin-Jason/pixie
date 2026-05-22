@@ -15,7 +15,7 @@ import type { User } from "../data/types";
 const AVATAR_COLORS = ["#fde68a", "#bbf7d0", "#fbcfe8", "#bae6fd", "#ddd6fe"];
 
 export default function PickUsername() {
-  const { firebaseUser, setTrailUser } = useAuth();
+  const { firebaseUser, setPixieUser } = useAuth();
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState(firebaseUser?.displayName ?? "");
   const [error, setError] = useState("");
@@ -45,7 +45,7 @@ export default function PickUsername() {
       };
 
       await setDoc(doc(db, "users", firebaseUser!.uid), userData);
-      setTrailUser({ id: firebaseUser!.uid, ...userData });
+      setPixieUser({ id: firebaseUser!.uid, ...userData });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to save. Check Firestore rules.");
     } finally {
@@ -58,7 +58,7 @@ export default function PickUsername() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
-            Trail
+            Pixie
           </p>
           <h1 className="display text-4xl font-semibold text-ink-900">
             One more thing
