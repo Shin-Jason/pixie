@@ -3,7 +3,7 @@
 A geo-located photo-sharing platform for friends. Discover what people you know
 have done in a place, post your own spots, and save ideas for trips.
 
-> CS 278 final project · React + TypeScript + Vite + Leaflet · prototype only.
+> CS 278 final project · React + TypeScript + Vite + Leaflet · Firebase backend.
 
 ## Run it
 
@@ -16,53 +16,51 @@ npm run dev      # http://localhost:5173
 npm run build    # production build (verifies type-check)
 ```
 
+The Firebase project config is committed in [app/src/firebase.ts](app/src/firebase.ts) — no `.env` setup needed. Sign in with Google or email/password; first sign-in routes through a username picker before landing on the feed.
+
 ## Features
 
 **Feed**
 - Friend-network feed (only posts by you and your friends)
 - Sort by recent / most liked / most recommended
 - Search across title, location, notes, tags, and friends
-- Tag filter bar — selected tags pin to the front and show a clear active state with an `×`
-- Tag selection is shared across Feed and Map; clicking any tag chip on a post jumps to Feed with that tag selected
+- Tag filter bar shared with Map; tag chips on a post jump to Feed with that tag selected
 
 **Map**
 - Leaflet + OpenStreetMap, single-hue moss color ramp by post count at a place
-  (1 / 2–3 / 4+) with size scaling — distinguishable at a glance
+  (1 / 2–3 / 4+) with size scaling
 - Recommended places carry a gold star inside the pin
-- Year-range filter (from / to dropdowns)
-- Tag filter (shared with Feed)
-- Click a multi-post pin → cluster popup with all posts at that location
-- Place name in popup → `/place/:latlng` (place detail screen)
+- Year-range filter + tag filter (shared with Feed)
+- Multi-post pins open a cluster popup; place name links to `/place/:latlng`
 
 **Posts**
-- New post flow: title, location description, tap-to-set coordinates on a mini map,
-  photo upload (multi), tag friends, tag with topic chips (search/create custom), notes
+- New post: title, location name, tap-to-set coordinates on a mini map, multi-photo
+  upload (Firebase Storage), tag friends, topic chips (search/create custom), notes
 - Post detail: photo grid, location chip → map, like, comment, **save**, **recommend
-  this spot** (with optional 80-char note), inline endorser list with notes
+  this spot** (optional 80-char note), inline endorser list with notes
 - Recommended-by panel respects privacy: in-network endorsers shown by username +
   their note; everyone else collapses into "+ N people outside your network"
 
 **Boards (Save for later)**
-- Bookmark icon on every post → board picker bottom sheet
+- Bookmark on any post → board picker bottom sheet
 - Each user has a default "Saved" board; create more for trip planning, themed lists, etc.
-- Visibility per board: **private**, **shared** (with collaborator friends), **public**
+- Per-board visibility: **private**, **shared** (with collaborator friends), **public**
 - Public boards appear on the owner's profile
-- Collaborators can save/unsave to a shared board; only the owner can rename, set
-  visibility, manage collaborators, or delete
+- Collaborators can save/unsave; only the owner can rename, set visibility, manage
+  collaborators, or delete
 
 **Place detail** (`/place/:latlng`)
-- All posts at a single location, plus stats (post count, total recommendations,
-  contributor count) and a contributor avatar stack
+- All posts at a single location, plus post count, total recommendations, and
+  contributor avatars
 
 **User profiles**
-- Name, username, bio, avatar (optional), friend count, post count
+- Name, username, bio, avatar, friend count, post count
 - Toggle "chronological feed" / "map view" of that user's posts
-- Public boards row
-- Add / remove friend (your own profile shows the same dual view + settings)
+- Public boards row; add / remove friend
 
 **Activity (notifications)**
 - Bottom-nav tab with unread dot
-- Surfaces: comments on your posts, recommendations of your posts (with the note),
+- Surfaces: comments on your posts, recommendations of your posts (with note),
   tags of you, saves of your posts to public boards, board-collaborator invites
 - Tap a notification to jump to the relevant post or board
 
@@ -72,66 +70,48 @@ npm run build    # production build (verifies type-check)
   for display + Inter for body
 - Floating pill bottom nav
 
-## What's mocked vs. real
+## Backend
 
-This is a **prototype**. There is no backend; everything runs in the browser:
+Firebase (project `trail-674d5`):
 
-- **Storage**: all state (users, posts, comments, boards, recommendations, custom
-  tags, notification read-state) is persisted to `localStorage` under `pixie.v1`.
-  No server, no auth, no real network calls.
-- **Auth**: there is no login. Switch which user you're "viewing as" via
-  Profile → Settings → "View as" dropdown.
-- **Photo upload**: file picker reads the image as a data URL — no cloud storage.
-  Existing seed photos are hot-linked from Unsplash.
-- **Coordinates from photo metadata**: not implemented. Set the location by tapping
-  the inline map in the New Post form.
-- **Notifications**: derived from existing data each render; no push, no email,
-  no server-side fan-out.
-- **Real-time**: none. There is no other client to sync with.
-- **Friend graph growth**: only via the in-app toggle; no invites, no search-by-name,
-  no friend-of-friend suggestions.
-- **Privacy enforcement**: the friends-only filter and out-of-network endorser
-  hiding are enforced client-side only — fine for a prototype, would need a real
-  backend to be trustworthy.
-- **The "must post to view map" gate** mentioned in the design doc is intentionally
-  off for demo purposes.
+- **Auth** — Google sign-in + email/password. Auth state is wired through
+  [app/src/data/AuthProvider.tsx](app/src/data/AuthProvider.tsx).
+- **Firestore** — `users`, `posts`, `comments`, `boards` collections. The store
+  ([app/src/data/store.tsx](app/src/data/store.tsx)) subscribes via `onSnapshot`,
+  so changes propagate live across clients.
+- **Storage** — uploaded photos live under `posts/{uid}/{ts}/{filename}`.
 
-## Reset / explore
-
-If you change the seed data or want a fresh start:
-
-1. Open the app
-2. Profile → Settings → "Reset demo data"
-
-The seed includes 5 users with friendships, 27 posts spanning 2023–2026 across the
-Bay Area, several multi-post locations (to demo clusters), recommendation notes,
-and example boards (`Saved`, `SF Day Trip`, `Bay Area Outdoors`, `Cafe Tour`,
-`Dog-Friendly Spots`).
+Privacy note: the friends-only feed filter and out-of-network endorser hiding are
+enforced **client-side**. For real production use, those checks should be moved
+into Firestore security rules.
 
 ## Project structure
 
 ```
 app/
   src/
-    components/        Avatar, BottomNav, BoardCard/Cover/Picker, PostCard,
-                       SaveButton, TagFilterBar, TagPicker, TagPill,
-                       UserPostsView, BookmarkIcon, util
+    firebase.ts          Firebase init (auth, db, storage)
     data/
-      seed.ts          users, posts, comments, boards, endorsement notes
-      store.tsx        StoreProvider + useStore (localStorage-backed mock backend)
-      tags.ts          default tags + color helper
-      types.ts         User, Post, Comment, Board, Notification, EndorsementMeta
+      AuthProvider.tsx   firebaseUser + pixieUser + loading
+      store.tsx          Firestore-backed StoreProvider + useStore
+      types.ts           User, Post, Comment, Board, NotificationItem
+      tags.ts            default tags + color helper
+    components/          AppShell, Avatar, BottomNav, PostCard, BoardCard/Cover/Picker,
+                         SaveButton, TagFilterBar, TagPicker, TagPill, UserPostsView,
+                         BookmarkIcon, PublicBoardsRow, util
     screens/
-      Feed.tsx         home feed
-      MapView.tsx      clustered map with year + tag filters
-      NewPost.tsx      post creation form
-      PostDetail.tsx   single post + recommend/note + comments
-      PlaceDetail.tsx  all posts at a single location
-      Profile.tsx      self profile + friends/privacy/settings
-      UserProfile.tsx  another user's profile
-      Boards.tsx       all your boards
-      BoardDetail.tsx  single board + posts + collaborator management
-      Notifications.tsx activity inbox
-    App.tsx            router
-    main.tsx           entry
+      Login.tsx          Google + email/password
+      PickUsername.tsx   first-sign-in profile setup
+      Feed.tsx           home feed
+      MapView.tsx        clustered map with year + tag filters
+      NewPost.tsx        post creation
+      PostDetail.tsx     post + recommend/note + comments
+      PlaceDetail.tsx    all posts at one location
+      Profile.tsx        self profile + friends/privacy/settings
+      UserProfile.tsx    another user's profile
+      Boards.tsx         all your boards
+      BoardDetail.tsx    single board + posts + collaborator management
+      Notifications.tsx  activity inbox
+    App.tsx              router + auth gating
+    main.tsx             entry
 ```
