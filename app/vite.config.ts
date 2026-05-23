@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
+// (Vitest config lives in vitest.config.ts to avoid a vite/rolldown type
+// clash — see that file for details.)
 export default defineConfig({
   plugins: [react()],
   server: {

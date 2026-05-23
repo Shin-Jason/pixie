@@ -29,7 +29,8 @@ import type {
   Post,
   User,
 } from "./types";
-import { DEFAULT_TAGS, normalizeTag } from "./tags";
+import { DEFAULT_TAGS } from "./tags";
+import { logEvent } from "./metrics";
 
 // Strip undefined values so Firestore doesn't reject the write
 function clean<T extends object>(obj: T): T {
@@ -46,9 +47,7 @@ type StoreValue = {
   currentUser: User;
   currentUserId: string;
   visiblePosts: Post[];
-  allTags: string[];
-  customTags: string[];
-  addCustomTag: (tag: string) => string | null;
+  allTags: readonly string[];
   selectedTags: string[];
   toggleSelectedTag: (tag: string) => void;
   clearSelectedTags: () => void;
@@ -100,7 +99,6 @@ export function StoreProvider({
   const [posts, setPosts] = useState<Post[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
   const [boards, setBoards] = useState<Board[]>([]);
-  const [customTags, setCustomTags] = useState<string[]>([]);
   const [lastNotificationReadAt, setLastNotificationReadAt] = useState(0);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
@@ -124,7 +122,6 @@ export function StoreProvider({
         const me = snap.docs.find((d) => d.id === authUser.id);
         if (me) {
           const data = me.data();
-          setCustomTags(data.customTags ?? []);
           setLastNotificationReadAt(data.lastNotificationReadAt ?? 0);
         }
         setUsersReady(true);
@@ -212,6 +209,13 @@ export function StoreProvider({
         endorsedBy: [],
       });
       const ref = await addDoc(collection(db, "posts"), data);
+      logEvent("post_create", {
+        postId: ref.id,
+        tagCount: p.tags?.length ?? 0,
+        photoCount: p.photos?.length ?? 0,
+        taggedUserCount: p.taggedUserIds?.length ?? 0,
+        hasNotes: !!p.notes?.trim(),
+      });
       return { id: ref.id, ...data } as Post;
     },
     [authUser.id]
@@ -225,8 +229,14 @@ export function StoreProvider({
         text,
         createdAt: Date.now(),
       });
+      const post = posts.find((p) => p.id === postId);
+      logEvent("comment_create", {
+        postId,
+        postAuthorId: post?.authorId ?? null,
+        length: text.length,
+      });
     },
-    [authUser.id]
+    [authUser.id, posts]
   );
 
   const toggleLike = useCallback(
@@ -236,6 +246,10 @@ export function StoreProvider({
       const has = post.likedBy.includes(authUser.id);
       updateDoc(doc(db, "posts", postId), {
         likedBy: has ? arrayRemove(authUser.id) : arrayUnion(authUser.id),
+      });
+      logEvent(has ? "post_unlike" : "post_like", {
+        postId,
+        postAuthorId: post.authorId,
       });
     },
     [posts, authUser.id]
@@ -251,6 +265,10 @@ export function StoreProvider({
           endorsedBy: arrayRemove(authUser.id),
           [`endorsementMeta.${authUser.id}`]: deleteField(),
         });
+        logEvent("post_unendorse", {
+          postId,
+          postAuthorId: post.authorId,
+        });
       } else {
         const meta = clean({
           createdAt: Date.now(),
@@ -259,6 +277,12 @@ export function StoreProvider({
         updateDoc(doc(db, "posts", postId), {
           endorsedBy: arrayUnion(authUser.id),
           [`endorsementMeta.${authUser.id}`]: meta,
+        });
+        logEvent("post_endorse", {
+          postId,
+          postAuthorId: post.authorId,
+          hasNote: !!note?.trim(),
+          noteLength: note?.trim().length ?? 0,
         });
       }
     },
@@ -287,37 +311,30 @@ export function StoreProvider({
       updateDoc(doc(db, "users", authUser.id), {
         friends: has ? arrayRemove(userId) : arrayUnion(userId),
       });
+      logEvent(has ? "friend_remove" : "friend_add", { targetUserId: userId });
     },
     [authUser.id, currentUser.friends]
   );
 
-  const addCustomTag = useCallback(
-    (raw: string): string | null => {
-      const tag = normalizeTag(raw);
-      if (!tag) return null;
-      if (new Set([...DEFAULT_TAGS, ...customTags]).has(tag)) return tag;
-      updateDoc(doc(db, "users", authUser.id), {
-        customTags: arrayUnion(tag),
-      });
-      return tag;
-    },
-    [authUser.id, customTags]
-  );
-
-  const allTags = useMemo(() => {
-    const fromPosts = new Set<string>();
-    posts.forEach((p) => p.tags?.forEach((t) => fromPosts.add(t)));
-    return Array.from(
-      new Set([...DEFAULT_TAGS, ...customTags, ...fromPosts])
-    ).sort();
-  }, [customTags, posts]);
+  const allTags = DEFAULT_TAGS;
 
   const toggleSelectedTag = useCallback(
-    (tag: string) =>
-      setSelectedTags((prev) =>
-        prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-      ),
-    []
+    (tag: string) => {
+      // Compute outside setSelectedTags so the side-effect (logEvent) does
+      // not run twice under React StrictMode, which intentionally invokes
+      // updater callbacks twice in development.
+      const has = selectedTags.includes(tag);
+      const next = has
+        ? selectedTags.filter((t) => t !== tag)
+        : [...selectedTags, tag];
+      setSelectedTags(next);
+      logEvent("filter_apply", {
+        tag,
+        added: !has,
+        totalSelected: next.length,
+      });
+    },
+    [selectedTags]
   );
 
   const clearSelectedTags = useCallback(() => setSelectedTags([]), []);
@@ -381,6 +398,11 @@ export function StoreProvider({
         createdAt: Date.now(),
       });
       const ref = await addDoc(collection(db, "boards"), data);
+      logEvent("board_create", {
+        boardId: ref.id,
+        visibility,
+        hasDescription: !!description?.trim(),
+      });
       return { id: ref.id, ...data } as Board;
     },
     [authUser.id]
@@ -415,19 +437,32 @@ export function StoreProvider({
         b.ownerId === authUser.id || b.collaboratorIds.includes(authUser.id);
       if (!canEdit) return;
       const has = b.postIds.includes(postId);
+      const post = posts.find((p) => p.id === postId);
       if (has) {
         updateDoc(doc(db, "boards", boardId), {
           postIds: arrayRemove(postId),
           [`postAddedAt.${postId}`]: deleteField(),
+        });
+        logEvent("board_unsave", {
+          boardId,
+          postId,
+          postAuthorId: post?.authorId ?? null,
+          boardVisibility: b.visibility,
         });
       } else {
         updateDoc(doc(db, "boards", boardId), {
           postIds: arrayUnion(postId),
           [`postAddedAt.${postId}`]: Date.now(),
         });
+        logEvent("board_save", {
+          boardId,
+          postId,
+          postAuthorId: post?.authorId ?? null,
+          boardVisibility: b.visibility,
+        });
       }
     },
-    [boards, authUser.id]
+    [boards, posts, authUser.id]
   );
 
   const isPostInBoard = useCallback(
@@ -456,6 +491,11 @@ export function StoreProvider({
       const has = b.collaboratorIds.includes(userId);
       updateDoc(doc(db, "boards", boardId), {
         collaboratorIds: has ? arrayRemove(userId) : arrayUnion(userId),
+      });
+      logEvent(has ? "board_collab_remove" : "board_collab_add", {
+        boardId,
+        targetUserId: userId,
+        boardVisibility: b.visibility,
       });
     },
     [boards, authUser.id]
@@ -573,8 +613,6 @@ export function StoreProvider({
     currentUserId: authUser.id,
     visiblePosts,
     allTags,
-    customTags,
-    addCustomTag,
     selectedTags,
     toggleSelectedTag,
     clearSelectedTags,

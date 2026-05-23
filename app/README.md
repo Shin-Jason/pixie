@@ -12,11 +12,17 @@ React 19 · TypeScript · Vite · Tailwind · React Router · Leaflet · Firebas
 
 ```bash
 npm install
-npm run dev       # http://localhost:5173 (host 0.0.0.0 — works on LAN)
-npm run build     # tsc -b && vite build
-npm run preview   # serve the production build
+npm run dev          # http://localhost:5173 (host 0.0.0.0 — works on LAN)
+npm run build        # tsc -b && vite build
+npm run preview      # serve the production build
 npm run lint
+npm test             # run the Vitest suite (one-shot)
+npm run test:watch   # re-run on file save
 ```
+
+> **Running tests** — from this directory, `npm test`. The suite is small
+> today (analytics compute functions in [src/data/metrics.ts](src/data/metrics.ts)).
+> See [../METRICS.md](../METRICS.md) for what those metrics mean.
 
 ## Firebase
 

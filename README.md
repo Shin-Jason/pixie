@@ -14,9 +14,30 @@ cd app
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # production build (verifies type-check)
+npm test         # run the test suite (Vitest)
 ```
 
 The Firebase project config is committed in [app/src/firebase.ts](app/src/firebase.ts) — no `.env` setup needed. Sign in with Google or email/password; first sign-in routes through a username picker before landing on the feed.
+
+## Tests
+
+```bash
+cd app
+npm test          # one-shot run (used in CI / before pushing)
+npm run test:watch  # re-run on file save
+```
+
+Tests live next to the code they cover (`*.test.ts`), and are powered by
+[Vitest](https://vitest.dev/). The current suite focuses on the analytics
+compute functions in [app/src/data/metrics.ts](app/src/data/metrics.ts) —
+see [METRICS.md](METRICS.md) for what's being measured and why.
+
+## Analytics
+
+User-interaction metrics are documented in **[METRICS.md](METRICS.md)** —
+event log schema, the metric catalog, how to read it back through the
+Firebase Console, and how to run the same compute functions against an
+exported snapshot for the class writeup.
 
 ## Features
 

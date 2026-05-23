@@ -8,10 +8,28 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
+import exifr from "exifr";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { storage } from "../firebase";
 import { useStore } from "../data/store";
 import TagPicker from "../components/TagPicker";
+
+async function readPhotoCoords(file: File): Promise<[number, number] | null> {
+  try {
+    const gps = await exifr.gps(file);
+    if (
+      gps &&
+      typeof gps.latitude === "number" &&
+      typeof gps.longitude === "number"
+    ) {
+      return [gps.latitude, gps.longitude];
+    }
+  } catch {
+    // exifr throws on unsupported files (HEIC variants, corrupt EXIF, etc.).
+    // Treat as "no GPS" and let the user pick manually.
+  }
+  return null;
+}
 
 const markerIcon = L.divIcon({
   className: "",
@@ -54,6 +72,9 @@ export default function NewPost() {
   const [notes, setNotes] = useState("");
   const [photoItems, setPhotoItems] = useState<{ file: File; preview: string }[]>([]);
   const [coords, setCoords] = useState<[number, number] | null>(null);
+  // "photo" = auto-set from EXIF; "manual" = user picked on map.
+  // Tracks how coords came to be, so we can show a clear Change affordance.
+  const [coordSource, setCoordSource] = useState<"photo" | "manual" | null>(null);
   const [taggedUserIds, setTaggedUserIds] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [showMap, setShowMap] = useState(false);
@@ -68,18 +89,27 @@ export default function NewPost() {
 
   const friends = users.filter((u) => currentUser.friends.includes(u.id));
 
-  const handleFiles = (files: FileList | null) => {
+  const handleFiles = async (files: FileList | null) => {
     if (!files) return;
-    const newItems = Array.from(files).map((f) => ({
+    const arr = Array.from(files);
+    const newItems = arr.map((f) => ({
       file: f,
       preview: URL.createObjectURL(f),
     }));
     setPhotoItems((prev) => [...prev, ...newItems]);
+
+    // If the user hasn't picked coords yet, try to pull GPS from the new
+    // uploads in order. First one that has GPS wins. Don't overwrite a
+    // manual pick.
     if (!coords) {
-      setCoords([
-        37.42 + (Math.random() - 0.5) * 0.05,
-        -122.17 + (Math.random() - 0.5) * 0.05,
-      ]);
+      for (const f of arr) {
+        const gps = await readPhotoCoords(f);
+        if (gps) {
+          setCoords(gps);
+          setCoordSource("photo");
+          return;
+        }
+      }
     }
   };
 
@@ -163,12 +193,25 @@ export default function NewPost() {
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setShowMap((s) => !s)}
-            className="flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-soft hover:bg-cream-100"
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-soft transition ${
+              coords
+                ? "border-moss-200 bg-moss-50 text-moss-700 hover:bg-moss-100"
+                : "border-cream-300 bg-white text-ink-700 hover:bg-cream-100"
+            }`}
           >
             <PinIcon />
-            {coords
-              ? `${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}`
-              : "Select coordinates"}
+            {coords ? (
+              <>
+                <span>
+                  {coords[0].toFixed(4)}, {coords[1].toFixed(4)}
+                </span>
+                <span className="text-[10px] uppercase tracking-wider text-moss-600/80">
+                  {coordSource === "photo" ? "· from photo · change" : "· change"}
+                </span>
+              </>
+            ) : (
+              "Select coordinates"
+            )}
           </button>
           <button
             onClick={() => setShowUserTagPicker((s) => !s)}
@@ -204,7 +247,10 @@ export default function NewPost() {
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
                 <ClickToPlace
-                  onChange={(lat, lng) => setCoords([lat, lng])}
+                  onChange={(lat, lng) => {
+                    setCoords([lat, lng]);
+                    setCoordSource("manual");
+                  }}
                 />
                 {coords && <Marker position={coords} icon={markerIcon} />}
                 <Recenter center={coords} />

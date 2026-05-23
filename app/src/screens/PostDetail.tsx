@@ -100,7 +100,7 @@ export default function PostDetail() {
 
         <div className="rounded-2xl border border-cream-300/70 bg-white p-5 shadow-soft">
           <Link
-            to={`/map?post=${post.id}`}
+            to={`/?post=${post.id}`}
             className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wider text-moss-600 hover:text-clay-600"
             title="View on map"
           >
