@@ -1,26 +1,20 @@
 export const DEFAULT_TAGS = [
+  "food",
   "restaurant",
   "cafe",
+  "dessert",
   "bar",
-  "store",
-  "hike",
+  "outdoors",
   "view",
-  "park",
-  "beach",
-  "museum",
+  "art",
+  "music",
+  "shopping",
   "event",
+  "historic",
   "free",
-  "hidden gem",
 ] as const;
 
-export function normalizeTag(raw: string): string {
-  return raw
-    .toLowerCase()
-    .trim()
-    .replace(/^#/, "")
-    .replace(/\s+/g, " ")
-    .slice(0, 24);
-}
+export type Tag = (typeof DEFAULT_TAGS)[number];
 
 const COLORS = [
   "bg-moss-50 text-moss-700 border border-moss-100",

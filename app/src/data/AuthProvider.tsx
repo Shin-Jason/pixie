@@ -9,6 +9,7 @@ import { onAuthStateChanged, type User as FirebaseUser } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import type { User } from "./types";
+import { logSessionStartOnce, setMetricsUser } from "./metrics";
 
 type AuthContextValue = {
   firebaseUser: FirebaseUser | null;
@@ -34,8 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? { id: fbUser.uid, ...(snap.data() as Omit<User, "id">) }
             : null
         );
+        setMetricsUser(fbUser.uid);
+        logSessionStartOnce(fbUser.uid);
       } else {
         setPixieUser(null);
+        setMetricsUser(null);
       }
       setLoading(false);
     });

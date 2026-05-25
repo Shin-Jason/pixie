@@ -5,7 +5,6 @@ import { auth } from "../firebase";
 import { useStore } from "../data/store";
 import Avatar from "../components/Avatar";
 import BookmarkIcon from "../components/BookmarkIcon";
-import PublicBoardsRow from "../components/PublicBoardsRow";
 import UserPostsView from "../components/UserPostsView";
 
 type Section = "friends" | "privacy" | "settings";
@@ -92,11 +91,6 @@ export default function Profile() {
           </svg>
         </Link>
       </div>
-
-      <div className="mb-2 px-5 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
-        Public boards
-      </div>
-      <PublicBoardsRow userId={currentUser.id} ownView />
 
       <div className="mx-3 overflow-hidden rounded-2xl border border-cream-300/70 bg-white shadow-soft">
         <Row

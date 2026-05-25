@@ -2,8 +2,7 @@ import { NavLink } from "react-router-dom";
 import { useStore } from "../data/store";
 
 const tabs = [
-  { to: "/", label: "Feed", icon: FeedIcon, key: "feed" as const },
-  { to: "/map", label: "Map", icon: MapIcon, key: "map" as const },
+  { to: "/", label: "Home", icon: FeedIcon, key: "feed" as const },
   {
     to: "/notifications",
     label: "Activity",
@@ -64,27 +63,13 @@ function FeedIcon({ active }: { active: boolean }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
       <path
-        d="M4 6h16M4 12h16M4 18h10"
-        stroke="currentColor"
-        strokeWidth={active ? 2.4 : 1.8}
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function MapIcon({ active }: { active: boolean }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-      <path
-        d="M12 2c-3.3 0-6 2.6-6 5.9 0 4.4 6 12.1 6 12.1s6-7.7 6-12.1C18 4.6 15.3 2 12 2z"
+        d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2h-4v-7h-6v7H5a2 2 0 0 1-2-2v-9z"
         stroke="currentColor"
         strokeWidth={active ? 2.2 : 1.7}
         strokeLinejoin="round"
         fill={active ? "currentColor" : "none"}
         fillOpacity={active ? 0.18 : 0}
       />
-      <circle cx="12" cy="8" r="2" stroke="currentColor" strokeWidth={1.6} />
     </svg>
   );
 }
