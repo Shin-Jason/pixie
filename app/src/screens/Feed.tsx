@@ -257,7 +257,7 @@ export default function Feed() {
           <Link
             to="/new"
             className="flex h-11 w-11 items-center justify-center rounded-full bg-moss-700 text-cream-50 shadow-soft transition hover:bg-moss-800"
-            aria-label="New post"
+            aria-label="New spot"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
               <path
@@ -275,7 +275,7 @@ export default function Feed() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search posts, places, friends..."
+            placeholder="Search spots, places, friends..."
             className="flex-1 bg-transparent text-sm text-ink-900 placeholder-ink-400 focus:outline-none"
           />
           {query && (

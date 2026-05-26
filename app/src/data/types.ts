@@ -6,6 +6,21 @@ export type User = {
   avatarUrl?: string;
   description?: string;
   friends: string[];
+  // UIDs of people I've sent a friend request to. Stored on the sender's
+  // own user doc because the Firestore rules only let me write my own.
+  // An entry is "live" until either the target accepts (becomes a friend)
+  // or I cancel it (remove from this array).
+  outgoingRequests?: string[];
+  // UIDs of senders whose incoming request I've explicitly declined.
+  // Filtered out of my "incoming requests" view so I don't see them again.
+  // Doesn't notify the sender — to them the request still appears pending.
+  declinedRequests?: string[];
+  // UIDs of people I've removed from my friends list. Used to break the
+  // symmetric-friendship check on the *removing* side: if either side has
+  // the other in `removedFriends`, the pair is not considered friends even
+  // if the other side still lists them under `friends`. Without this, the
+  // symmetric model would treat removal as a no-op until both sides remove.
+  removedFriends?: string[];
 };
 
 export type Comment = {
@@ -55,7 +70,7 @@ export type Board = {
 
 export type NotificationItem = {
   id: string;
-  type: "comment" | "recommend" | "tag" | "save" | "collab";
+  type: "comment" | "recommend" | "tag" | "save" | "collab" | "friend_request";
   fromUserId: string;
   postId?: string;
   boardId?: string;
