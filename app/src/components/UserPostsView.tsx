@@ -72,13 +72,13 @@ export default function UserPostsView({ posts }: { posts: Post[] }) {
           </button>
         ))}
         <span className="ml-auto self-center text-xs text-ink-500">
-          {posts.length} {posts.length === 1 ? "post" : "posts"}
+          {posts.length} {posts.length === 1 ? "spot" : "spots"}
         </span>
       </div>
 
       {posts.length === 0 ? (
         <div className="mx-3 my-4 rounded-2xl border border-dashed border-cream-300 bg-white/60 p-8 text-center text-sm text-ink-500">
-          No posts yet.
+          No spots yet.
         </div>
       ) : view === "list" ? (
         <div className="pt-4">

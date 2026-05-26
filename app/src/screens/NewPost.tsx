@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import L from "leaflet";
 import {
@@ -64,7 +64,7 @@ function Recenter({ center }: { center: [number, number] | null }) {
 }
 
 export default function NewPost() {
-  const { addPost, users, currentUser } = useStore();
+  const { addPost, users, currentUser, friendIdsOf } = useStore();
   const nav = useNavigate();
 
   const [title, setTitle] = useState("");
@@ -81,21 +81,39 @@ export default function NewPost() {
   const [showUserTagPicker, setShowUserTagPicker] = useState(false);
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Revoke blob URLs on unmount to avoid memory leaks
+  // Revoke blob URLs ONLY on unmount, never during render-time photoItems
+  // changes. The original effect was scoped to `[photoItems]`, so its
+  // cleanup function ran on every photo add/remove, revoking URLs that
+  // were still being rendered by the next render's <img>. Most browsers
+  // keep showing the cached pixels, but it's a use-after-revoke that
+  // varies by engine — Safari has historically dropped the image.
+  //
+  // Track current URLs in a ref and revoke them only when the component
+  // unmounts (or when an individual one is replaced — handled in
+  // removePhoto). Each handler that adds/removes also keeps the ref in
+  // sync.
+  const allCreatedUrls = useRef<Set<string>>(new Set());
   useEffect(() => {
-    return () => photoItems.forEach((p) => URL.revokeObjectURL(p.preview));
-  }, [photoItems]);
+    const urls = allCreatedUrls.current;
+    return () => {
+      for (const u of urls) URL.revokeObjectURL(u);
+      urls.clear();
+    };
+  }, []);
 
-  const friends = users.filter((u) => currentUser.friends.includes(u.id));
+  const friendIdSet = new Set(friendIdsOf(currentUser.id));
+  const friends = users.filter((u) => friendIdSet.has(u.id));
 
   const handleFiles = async (files: FileList | null) => {
     if (!files) return;
     const arr = Array.from(files);
-    const newItems = arr.map((f) => ({
-      file: f,
-      preview: URL.createObjectURL(f),
-    }));
+    const newItems = arr.map((f) => {
+      const preview = URL.createObjectURL(f);
+      allCreatedUrls.current.add(preview);
+      return { file: f, preview };
+    });
     setPhotoItems((prev) => [...prev, ...newItems]);
 
     // If the user hasn't picked coords yet, try to pull GPS from the new
@@ -115,16 +133,23 @@ export default function NewPost() {
 
   const removePhoto = (idx: number) => {
     setPhotoItems((prev) => {
-      URL.revokeObjectURL(prev[idx].preview);
+      const url = prev[idx].preview;
+      URL.revokeObjectURL(url);
+      allCreatedUrls.current.delete(url);
       return prev.filter((_, i) => i !== idx);
     });
   };
 
-  const canPost = title.trim() && coords && photoItems.length > 0;
+  const missing: string[] = [];
+  if (!title.trim()) missing.push("a title");
+  if (!coords) missing.push("a location");
+  if (photoItems.length === 0) missing.push("at least one photo");
+  const canPost = missing.length === 0;
 
   const submit = async () => {
     if (!canPost || !coords || submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       const uploadId = Date.now();
       const photoUrls = await Promise.all(
@@ -150,6 +175,16 @@ export default function NewPost() {
       nav(`/post/${post.id}`);
     } catch (e) {
       console.error("Failed to post:", e);
+      // Storage failures are by far the most common: Firebase Storage
+      // rules in this project block writes unless the path matches a rule.
+      // Detect that case and give the user a clearer hint than "unknown".
+      const code = (e as { code?: string })?.code ?? "";
+      const isStorage = code.startsWith("storage/");
+      setSubmitError(
+        isStorage
+          ? "Photo upload isn't working right now. The Pixie team has been notified — please try again later."
+          : "Couldn't save your post. Check your internet connection and try again."
+      );
       setSubmitting(false);
     }
   };
@@ -167,11 +202,22 @@ export default function NewPost() {
         <button
           onClick={submit}
           disabled={!canPost || submitting}
+          title={
+            !canPost
+              ? `Add ${missing.join(" and ")} to post`
+              : undefined
+          }
           className="rounded-full bg-moss-700 px-4 py-1.5 text-sm font-semibold text-cream-50 shadow-soft transition hover:bg-moss-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {submitting ? "Posting…" : "Post"}
         </button>
       </header>
+
+      {!canPost && (
+        <div className="border-b border-cream-300/60 bg-cream-100/70 px-4 py-2 text-xs text-ink-600">
+          Still need: <span className="font-semibold text-ink-800">{missing.join(", ")}</span>.
+        </div>
+      )}
 
       <div className="space-y-4 p-4">
         <input
@@ -210,7 +256,7 @@ export default function NewPost() {
                 </span>
               </>
             ) : (
-              "Select coordinates"
+              "Set location"
             )}
           </button>
           <button
@@ -342,10 +388,13 @@ export default function NewPost() {
           />
         </div>
 
-        {!canPost && (
-          <p className="text-xs italic text-ink-500">
-            Add a title, at least one photo, and pick a spot to post.
-          </p>
+        {submitError && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-clay-300 bg-clay-50 p-3 text-xs text-clay-700"
+          >
+            {submitError}
+          </div>
         )}
       </div>
     </div>

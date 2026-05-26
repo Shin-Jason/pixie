@@ -41,8 +41,37 @@ handy for testing two-sided flows (does Sophie see my new post in her feed?
 does she get a notification when I comment on hers?). Sign out and back in
 with the other email.
 
+## Known limitation: photo uploads need a Storage rule fix
+
+Firebase **Storage** rules in this project currently block all uploads, so
+clicking Post on a new spot will surface a clear error message but the
+photo never actually saves. Fix (project owner only — Firebase Console →
+Storage → Rules):
+
+```
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /posts/{userId}/{rest=**} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
+```
+
+Until this is fixed, the existing seed posts (Unsplash URLs) still
+display fine; you just can't create new ones with photos.
+
 ## Caveats — please read
 
+- **Friend requests are one-sided in the data model.** Firestore rules only
+  let each user write their own user doc, so a "friendship" is recorded as
+  the accepter adding the sender to *their* friends array. Display logic
+  treats friendship as symmetric (A and B are friends if either side has
+  the other in their friends array). Practical consequence: removing a
+  friend only updates your side — they may still see you as a friend until
+  they remove you too.
 - **The Firestore data is shared.** When you like, comment, or create a
   board while logged in as `demo`, everyone else logged in as `demo` will
   see those changes. Treat the demo state like a shared whiteboard.
