@@ -29,6 +29,10 @@ export type Comment = {
   authorId: string;
   text: string;
   createdAt: number;
+  // When set, this comment is a reply to the comment with this id. Replies
+  // are single-level only — a reply's own parentId always points at a
+  // top-level comment, never at another reply.
+  parentId?: string;
 };
 
 export type EndorsementMeta = {

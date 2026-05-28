@@ -57,7 +57,24 @@ type StoreValue = {
   addPost: (
     p: Omit<Post, "id" | "createdAt" | "likedBy" | "endorsedBy" | "authorId">
   ) => Promise<Post>;
-  addComment: (postId: string, text: string) => void;
+  updatePost: (
+    postId: string,
+    partial: Partial<
+      Pick<
+        Post,
+        | "title"
+        | "locationName"
+        | "lat"
+        | "lng"
+        | "notes"
+        | "photos"
+        | "tags"
+        | "taggedUserIds"
+      >
+    >
+  ) => void;
+  deletePost: (postId: string) => void;
+  addComment: (postId: string, text: string, parentId?: string) => void;
   toggleLike: (postId: string) => void;
   toggleEndorse: (postId: string, note?: string) => void;
   setEndorsementNote: (postId: string, note: string) => void;
@@ -254,19 +271,83 @@ export function StoreProvider({
     [authUser.id]
   );
 
-  const addComment = useCallback(
-    (postId: string, text: string) => {
-      addDoc(collection(db, "comments"), {
+  const updatePost = useCallback(
+    (
+      postId: string,
+      partial: Partial<
+        Pick<
+          Post,
+          | "title"
+          | "locationName"
+          | "lat"
+          | "lng"
+          | "notes"
+          | "photos"
+          | "tags"
+          | "taggedUserIds"
+        >
+      >
+    ) => {
+      const post = posts.find((p) => p.id === postId);
+      if (!post || post.authorId !== authUser.id) return;
+      updateDoc(doc(db, "posts", postId), clean(partial));
+      logEvent("post_update", {
         postId,
-        authorId: authUser.id,
-        text,
-        createdAt: Date.now(),
+        fields: Object.keys(partial).join(","),
       });
+    },
+    [posts, authUser.id]
+  );
+
+  const deletePost = useCallback(
+    (postId: string) => {
+      const post = posts.find((p) => p.id === postId);
+      if (!post || post.authorId !== authUser.id) return;
+      // Delete the post, then its comments. Comment docs are author-owned;
+      // only the comment's own author can delete a comment under the rules,
+      // so we can only remove comments WE authored here. Orphaned comments
+      // by others are filtered out in the UI (their post no longer exists).
+      deleteDoc(doc(db, "posts", postId));
+      for (const c of comments) {
+        if (c.postId === postId && c.authorId === authUser.id) {
+          deleteDoc(doc(db, "comments", c.id));
+        }
+      }
+      // Remove the post from any board I own/collaborate on.
+      for (const b of boards) {
+        if (
+          b.postIds.includes(postId) &&
+          (b.ownerId === authUser.id || b.collaboratorIds.includes(authUser.id))
+        ) {
+          updateDoc(doc(db, "boards", b.id), {
+            postIds: arrayRemove(postId),
+            [`postAddedAt.${postId}`]: deleteField(),
+          });
+        }
+      }
+      logEvent("post_delete", { postId });
+    },
+    [posts, comments, boards, authUser.id]
+  );
+
+  const addComment = useCallback(
+    (postId: string, text: string, parentId?: string) => {
+      addDoc(
+        collection(db, "comments"),
+        clean({
+          postId,
+          authorId: authUser.id,
+          text,
+          parentId,
+          createdAt: Date.now(),
+        })
+      );
       const post = posts.find((p) => p.id === postId);
       logEvent("comment_create", {
         postId,
         postAuthorId: post?.authorId ?? null,
         length: text.length,
+        isReply: !!parentId,
       });
     },
     [authUser.id, posts]
@@ -966,6 +1047,8 @@ export function StoreProvider({
     getUser,
     getCommentsFor,
     addPost,
+    updatePost,
+    deletePost,
     addComment,
     toggleLike,
     toggleEndorse,

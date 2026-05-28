@@ -181,6 +181,14 @@ export default function Feed() {
     [filteredPosts]
   );
 
+  // Is the visible set actually being narrowed by a search/tag/year filter?
+  // Only then is the "X of Y" framing meaningful — otherwise it always reads
+  // "N of N", which confused users.
+  const isNarrowed =
+    !!q ||
+    selectedTags.length > 0 ||
+    (view === "map" && yearFiltered);
+
   const clusters = useMemo<Cluster[]>(() => {
     const map = new Map<string, Cluster>();
     for (const p of filteredPosts) {
@@ -251,7 +259,11 @@ export default function Feed() {
               Hi, {currentUser.name.split(" ")[0]}
             </h1>
             <p className="mt-0.5 text-xs text-ink-500">
-              {filteredPosts.length} of {visiblePosts.length} spots from your network
+              {isNarrowed
+                ? `${filteredPosts.length} of ${visiblePosts.length} spots match`
+                : `${visiblePosts.length} ${
+                    visiblePosts.length === 1 ? "spot" : "spots"
+                  } from your network`}
             </p>
           </div>
           <Link

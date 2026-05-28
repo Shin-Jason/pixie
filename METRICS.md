@@ -50,13 +50,15 @@ Each `analytics_events` doc:
 | `search` | Feed search input, 600 ms after typing stops. **Length only**, never query content. | `length` |
 | `filter_apply` | Tag toggled in the shared filter bar | `tag`, `added`, `totalSelected` |
 | `post_create` | New post submitted | `postId`, `tagCount`, `photoCount`, `taggedUserCount`, `hasNotes` |
+| `post_update` | Existing post edited | `postId`, `fields` (comma-joined changed field names) |
+| `post_delete` | Post deleted by its author | `postId` |
 | `post_like` / `post_unlike` | Like toggle | `postId`, `postAuthorId` |
 | `post_endorse` / `post_unendorse` | "Recommend this spot" toggle | `postId`, `postAuthorId`, `hasNote`, `noteLength` |
-| `comment_create` | Comment submit | `postId`, `postAuthorId`, `length` |
+| `comment_create` | Comment submit (top-level or reply) | `postId`, `postAuthorId`, `length`, `isReply` |
 | `board_create` | New non-default board | `boardId`, `visibility`, `hasDescription` |
 | `board_save` / `board_unsave` | Post added/removed from a board (owner or collaborator) | `boardId`, `postId`, `postAuthorId`, `boardVisibility` |
 | `board_collab_add` / `board_collab_remove` | Owner adds/removes a collaborator | `boardId`, `targetUserId`, `boardVisibility` |
-| `friend_add` / `friend_remove` | Friend toggle | `targetUserId` |
+| `friend_add` / `friend_remove` | Friend-request lifecycle | `targetUserId`, `action` (`request_sent` / `request_accepted` / `request_cancelled` / `request_declined` / `removed`) |
 
 **Not captured** (intentional, flag in writeup): pre-auth screen views;
 timing of `updateBoard`, `deleteBoard`, `setEndorsementNote`, `addCustomTag`

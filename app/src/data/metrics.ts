@@ -28,6 +28,8 @@ export type EventType =
   | "search"
   | "filter_apply"
   | "post_create"
+  | "post_update"
+  | "post_delete"
   | "post_like"
   | "post_unlike"
   | "post_endorse"
@@ -369,6 +371,8 @@ const EMPTY_TYPE_COUNTS: Record<EventType, number> = {
   search: 0,
   filter_apply: 0,
   post_create: 0,
+  post_update: 0,
+  post_delete: 0,
   post_like: 0,
   post_unlike: 0,
   post_endorse: 0,

@@ -386,6 +386,8 @@ describe("summarizeEvents", () => {
       "search",
       "filter_apply",
       "post_create",
+      "post_update",
+      "post_delete",
       "post_like",
       "post_unlike",
       "post_endorse",

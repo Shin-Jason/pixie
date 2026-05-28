@@ -1,30 +1,63 @@
-// Quick check: can an authenticated user write to Firebase Storage?
+// Self-contained, self-cleaning check: can an authenticated user upload to
+// Firebase Storage? Creates a throwaway auth account, attempts an upload,
+// then deletes the account + uploaded object so nothing lingers.
 import { initializeApp } from "firebase/app";
-import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
-import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  getAuth,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
+import {
+  deleteObject,
+  getDownloadURL,
+  getStorage,
+  ref,
+  uploadBytes,
+} from "firebase/storage";
 import { FIREBASE_CONFIG, SHARED_PASSWORD } from "./demo-personas.mjs";
 
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const storage = getStorage(app);
 
-const cred = await signInWithEmailAndPassword(auth, "demo@pixie.test", SHARED_PASSWORD);
-console.log("signed in as demo, uid:", cred.user.uid);
+const email = `stortest-${Date.now().toString(36)}@pixie.test`;
+let cred;
+try {
+  cred = await createUserWithEmailAndPassword(auth, email, SHARED_PASSWORD);
+} catch {
+  cred = await signInWithEmailAndPassword(auth, email, SHARED_PASSWORD);
+}
+const uid = cred.user.uid;
+console.log("temp uid:", uid);
 
-const testBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]); // PNG header bytes
-const path = `posts/${cred.user.uid}/probe-${Date.now()}/test.png`;
+const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+const path = `posts/${uid}/probe-${Date.now()}/test.png`;
 const r = ref(storage, path);
 
-console.log(`attempting upload to ${path}…`);
+let uploadWorks = false;
 try {
-  const result = await Promise.race([
-    uploadBytes(r, testBytes),
-    new Promise((_, reject) => setTimeout(() => reject(new Error("TIMEOUT after 15s")), 15000)),
+  await Promise.race([
+    uploadBytes(r, bytes),
+    new Promise((_, rej) => setTimeout(() => rej(new Error("TIMEOUT")), 15000)),
   ]);
-  console.log("upload OK, metadata:", result.metadata?.name);
   const url = await getDownloadURL(r);
-  console.log("download URL:", url);
+  uploadWorks = true;
+  console.log("UPLOAD OK →", url.slice(0, 80) + "…");
 } catch (e) {
-  console.log("FAIL:", e.code || e.message);
+  console.log("UPLOAD FAIL:", e.code || e.message);
 }
+
+// Clean up the uploaded object and the throwaway account.
+try {
+  if (uploadWorks) await deleteObject(r);
+} catch {}
+try {
+  await deleteUser(cred.user);
+  console.log("cleaned up temp account");
+} catch (e) {
+  console.log("could not delete temp account:", e.code || e.message);
+}
+
+console.log(uploadWorks ? "\nRESULT: Storage uploads WORK ✅" : "\nRESULT: Storage still BLOCKED ❌");
 process.exit(0);

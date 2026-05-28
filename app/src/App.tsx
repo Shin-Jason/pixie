@@ -60,6 +60,7 @@ function AppRoutes() {
             <Route path="/boards" element={<Boards />} />
             <Route path="/board/:id" element={<BoardDetail />} />
             <Route path="/new" element={<NewPost />} />
+            <Route path="/edit/:id" element={<NewPost />} />
           </Route>
         </Routes>
       </BrowserRouter>
