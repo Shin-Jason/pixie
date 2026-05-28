@@ -172,7 +172,9 @@ export default function NewPost() {
         taggedUserIds,
         tags,
       });
-      nav(`/post/${post.id}`);
+      // Replace the /new entry so Back from the new post returns to the
+      // feed (where the user came from), not to the create screen.
+      nav(`/post/${post.id}`, { replace: true });
     } catch (e) {
       console.error("Failed to post:", e);
       // Storage failures are by far the most common: Firebase Storage

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../data/store";
 import Avatar from "../components/Avatar";
@@ -25,6 +25,8 @@ export default function PostDetail() {
   const post = posts.find((p) => p.id === id);
   const [draft, setDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
+  // Index of the photo open in the full-screen lightbox, or null when closed.
+  const [lightbox, setLightbox] = useState<number | null>(null);
 
   if (!post) {
     return (
@@ -86,14 +88,21 @@ export default function PostDetail() {
             }`}
           >
             {post.photos.map((src, i) => (
-              <img
+              <button
                 key={i}
-                src={src}
-                alt=""
-                className={`w-full object-cover ${
-                  post.photos.length === 1 ? "aspect-[4/3]" : "aspect-square"
-                }`}
-              />
+                type="button"
+                onClick={() => setLightbox(i)}
+                className="block"
+                aria-label="View full photo"
+              >
+                <img
+                  src={src}
+                  alt=""
+                  className={`w-full cursor-zoom-in object-cover ${
+                    post.photos.length === 1 ? "aspect-[4/3]" : "aspect-square"
+                  }`}
+                />
+              </button>
             ))}
           </div>
         )}
@@ -343,6 +352,100 @@ export default function PostDetail() {
           </div>
         </div>
       </section>
+
+      {lightbox !== null && (
+        <Lightbox
+          photos={post.photos}
+          index={lightbox}
+          onClose={() => setLightbox(null)}
+          onIndex={setLightbox}
+        />
+      )}
+    </div>
+  );
+}
+
+function Lightbox({
+  photos,
+  index,
+  onClose,
+  onIndex,
+}: {
+  photos: string[];
+  index: number;
+  onClose: () => void;
+  onIndex: (i: number) => void;
+}) {
+  const hasMultiple = photos.length > 1;
+  const go = (delta: number) =>
+    onIndex((index + delta + photos.length) % photos.length);
+
+  // Close on Escape; arrow keys to navigate. Lock body scroll while open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (hasMultiple && e.key === "ArrowRight") go(1);
+      if (hasMultiple && e.key === "ArrowLeft") go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, hasMultiple]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/90 backdrop-blur-sm"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <button
+        onClick={onClose}
+        className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-2xl text-cream-50 hover:bg-white/25"
+        aria-label="Close"
+      >
+        ×
+      </button>
+
+      <img
+        src={photos[index]}
+        alt=""
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90vh] max-w-[92vw] object-contain"
+      />
+
+      {hasMultiple && (
+        <>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              go(-1);
+            }}
+            className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-cream-50 hover:bg-white/25"
+            aria-label="Previous photo"
+          >
+            ‹
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              go(1);
+            }}
+            className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-cream-50 hover:bg-white/25"
+            aria-label="Next photo"
+          >
+            ›
+          </button>
+          <div className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-cream-50">
+            {index + 1} / {photos.length}
+          </div>
+        </>
+      )}
     </div>
   );
 }
