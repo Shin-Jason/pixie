@@ -13,6 +13,8 @@ import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { storage } from "../firebase";
 import { useStore } from "../data/store";
 import TagPicker from "../components/TagPicker";
+import type { PostVisibility } from "../data/types";
+import { geocode, type GeoResult } from "../data/geocode";
 
 // A photo in the composer is either one already saved on the post (an https
 // URL — only relevant in edit mode) or a freshly-selected File that still
@@ -50,29 +52,6 @@ async function readPhotoCoords(file: File): Promise<[number, number] | null> {
     // Treat as "no GPS" and let the user pick manually.
   }
   return null;
-}
-
-type GeoResult = { lat: number; lng: number; label: string };
-
-// Free OpenStreetMap geocoder. Policy: ≤1 req/sec, identify via Referer
-// (the browser sends it automatically). We only call this on an explicit
-// search submit, never per-keystroke, to stay well within the limit.
-async function geocode(query: string): Promise<GeoResult[]> {
-  const url =
-    "https://nominatim.openstreetmap.org/search?format=json&limit=5&q=" +
-    encodeURIComponent(query);
-  const res = await fetch(url, { headers: { "Accept-Language": "en" } });
-  if (!res.ok) throw new Error(`geocode failed: ${res.status}`);
-  const data = (await res.json()) as Array<{
-    lat: string;
-    lon: string;
-    display_name: string;
-  }>;
-  return data.map((d) => ({
-    lat: parseFloat(d.lat),
-    lng: parseFloat(d.lon),
-    label: d.display_name,
-  }));
 }
 
 const markerIcon = L.divIcon({
@@ -128,6 +107,7 @@ export default function NewPost() {
   >(null);
   const [taggedUserIds, setTaggedUserIds] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
+  const [visibility, setVisibility] = useState<PostVisibility>("friends");
   const [showMap, setShowMap] = useState(false);
   const [showUserTagPicker, setShowUserTagPicker] = useState(false);
   const [showTagPicker, setShowTagPicker] = useState(false);
@@ -146,6 +126,7 @@ export default function NewPost() {
     setNotes(editingPost.notes ?? "");
     setTags(editingPost.tags ?? []);
     setTaggedUserIds(editingPost.taggedUserIds ?? []);
+    setVisibility(editingPost.visibility ?? "friends");
     setCoords([editingPost.lat, editingPost.lng]);
     setCoordSource("manual");
     setPhotoItems(
@@ -248,6 +229,7 @@ export default function NewPost() {
         photos: photoUrls,
         taggedUserIds,
         tags,
+        visibility,
       };
 
       if (isEdit && editId) {
@@ -495,6 +477,47 @@ export default function NewPost() {
             placeholder="Tell your friends about this spot..."
             className="w-full rounded-2xl border border-cream-300 bg-white p-3 text-sm placeholder-ink-400 focus:border-moss-500 focus:outline-none focus:ring-2 focus:ring-moss-100"
           />
+        </div>
+
+        <div>
+          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-500">
+            Who can see this?
+          </label>
+          <div className="flex gap-2">
+            {(
+              [
+                {
+                  v: "friends" as const,
+                  label: "Friends",
+                  hint: "Only your network",
+                },
+                {
+                  v: "public" as const,
+                  label: "Public",
+                  hint: "Anyone can discover it",
+                },
+              ]
+            ).map(({ v, label, hint }) => (
+              <button
+                key={v}
+                onClick={() => setVisibility(v)}
+                className={`flex-1 rounded-2xl border px-3 py-2.5 text-left transition ${
+                  visibility === v
+                    ? "border-moss-600 bg-moss-50"
+                    : "border-cream-300 bg-white hover:bg-cream-50"
+                }`}
+              >
+                <div
+                  className={`text-sm font-semibold ${
+                    visibility === v ? "text-moss-800" : "text-ink-800"
+                  }`}
+                >
+                  {label}
+                </div>
+                <div className="text-[11px] text-ink-500">{hint}</div>
+              </button>
+            ))}
+          </div>
         </div>
 
         {submitError && (

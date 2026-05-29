@@ -1,5 +1,15 @@
 # Pixie · Shared demo account
 
+> **Status: removed.** The shared demo account and its four phantom friend
+> personas were deleted from the live project once real users started signing
+> up — the app now runs on real accounts only. The login below **no longer
+> works**. The seed tooling (`app/scripts/seed-demo.mjs`, `cleanup-demo.mjs`,
+> `seed-persona.mjs`, `demo-personas.mjs`) is still in the repo and can
+> **recreate** the demo accounts with `cd app && npm run seed:demo` if you ever
+> need a populated sandbox again. If you're sure you won't, it's safe to delete
+> those scripts and this file. Everything below describes the demo setup as it
+> *was*, for reference.
+
 A pre-populated login that lets anyone on the team open Pixie and immediately
 see a real-looking feed, boards, notifications, and friend graph — without
 having to sign up, befriend each other, and post things by hand.

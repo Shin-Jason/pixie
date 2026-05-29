@@ -48,6 +48,7 @@ type StoreValue = {
   currentUser: User;
   currentUserId: string;
   visiblePosts: Post[];
+  discoverablePosts: Post[];
   allTags: readonly string[];
   selectedTags: string[];
   toggleSelectedTag: (tag: string) => void;
@@ -70,6 +71,7 @@ type StoreValue = {
         | "photos"
         | "tags"
         | "taggedUserIds"
+        | "visibility"
       >
     >
   ) => void;
@@ -219,20 +221,33 @@ export function StoreProvider({
     [users, authUser]
   );
 
-  const visiblePosts = useMemo(() => {
-    // Use the *symmetric* friend set so accepting a request immediately
-    // pulls the sender's posts into my feed — even though my own
-    // `friends` array doesn't include them (only the accepter writes to
-    // their own friends array; see the friend-request notes below).
+  // Authors in my network: me + symmetric friends. Used to scope the feed.
+  const networkAuthorIds = useMemo(() => {
     const meId = currentUser.id;
-    const visible = new Set<string>([meId, ...(currentUser.friends ?? [])]);
+    const ids = new Set<string>([meId, ...(currentUser.friends ?? [])]);
     for (const u of users) {
-      if (u.id !== meId && (u.friends ?? []).includes(meId)) {
-        visible.add(u.id);
-      }
+      if (u.id !== meId && (u.friends ?? []).includes(meId)) ids.add(u.id);
     }
-    return posts.filter((p) => visible.has(p.authorId));
-  }, [posts, currentUser, users]);
+    return ids;
+  }, [currentUser, users]);
+
+  // "My network" scope: posts authored by me or a friend, regardless of the
+  // post's own visibility (friends see each other's friends-only posts).
+  const visiblePosts = useMemo(
+    () => posts.filter((p) => networkAuthorIds.has(p.authorId)),
+    [posts, networkAuthorIds]
+  );
+
+  // "Everyone" / discover scope: my network's posts PLUS every public post
+  // from anyone. A post with no `visibility` set counts as "friends", so it
+  // only appears here if its author is in my network.
+  const discoverablePosts = useMemo(
+    () =>
+      posts.filter(
+        (p) => networkAuthorIds.has(p.authorId) || p.visibility === "public"
+      ),
+    [posts, networkAuthorIds]
+  );
 
   const getUser = useCallback(
     (id: string) => users.find((u) => u.id === id),
@@ -285,6 +300,7 @@ export function StoreProvider({
           | "photos"
           | "tags"
           | "taggedUserIds"
+          | "visibility"
         >
       >
     ) => {
@@ -1040,6 +1056,7 @@ export function StoreProvider({
     currentUser,
     currentUserId: authUser.id,
     visiblePosts,
+    discoverablePosts,
     allTags,
     selectedTags,
     toggleSelectedTag,

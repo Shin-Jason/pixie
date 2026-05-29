@@ -40,6 +40,13 @@ export type EndorsementMeta = {
   createdAt: number;
 };
 
+// Who can see a post:
+//   "friends" — only the author's network (self + friends). Current default.
+//   "public"  — anyone can discover it (e.g. on the map "Everyone" scope).
+// Stored as an optional field; a missing value is treated as "friends" so
+// posts created before this feature stay private to their author's network.
+export type PostVisibility = "public" | "friends";
+
 export type Post = {
   id: string;
   authorId: string;
@@ -55,6 +62,7 @@ export type Post = {
   likedBy: string[];
   endorsedBy: string[];
   endorsementMeta?: Record<string, EndorsementMeta>;
+  visibility?: PostVisibility;
 };
 
 export type BoardVisibility = "private" | "shared" | "public";
