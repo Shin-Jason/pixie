@@ -1,9 +1,16 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import AppShell from "./components/AppShell";
 import { AuthProvider, useAuth } from "./data/AuthProvider";
 import { StoreProvider } from "./data/store";
+import { logEvent } from "./data/metrics";
 import Feed from "./screens/Feed";
-import MapView from "./screens/MapView";
 import NewPost from "./screens/NewPost";
 import PostDetail from "./screens/PostDetail";
 import BoardDetail from "./screens/BoardDetail";
@@ -24,7 +31,7 @@ export default function App() {
 }
 
 function AppRoutes() {
-  const { firebaseUser, trailUser, loading } = useAuth();
+  const { firebaseUser, pixieUser, loading } = useAuth();
 
   if (loading) {
     return (
@@ -35,15 +42,16 @@ function AppRoutes() {
   }
 
   if (!firebaseUser) return <Login />;
-  if (!trailUser) return <PickUsername />;
+  if (!pixieUser) return <PickUsername />;
 
   return (
-    <StoreProvider authUser={trailUser}>
+    <StoreProvider authUser={pixieUser}>
       <BrowserRouter>
+        <RouteTracker />
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/" element={<Feed />} />
-            <Route path="/map" element={<MapView />} />
+            <Route path="/map" element={<Navigate to="/" replace />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/user/:id" element={<UserProfile />} />
@@ -52,9 +60,23 @@ function AppRoutes() {
             <Route path="/boards" element={<Boards />} />
             <Route path="/board/:id" element={<BoardDetail />} />
             <Route path="/new" element={<NewPost />} />
+            <Route path="/edit/:id" element={<NewPost />} />
           </Route>
         </Routes>
       </BrowserRouter>
     </StoreProvider>
   );
+}
+
+function RouteTracker() {
+  const location = useLocation();
+  // Guards against React StrictMode double-mounting the component in dev,
+  // which would otherwise fire screen_view twice on the landing path.
+  const lastPath = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastPath.current === location.pathname) return;
+    lastPath.current = location.pathname;
+    logEvent("screen_view", { path: location.pathname });
+  }, [location.pathname]);
+  return null;
 }

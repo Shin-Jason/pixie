@@ -22,7 +22,7 @@ export default function BoardCard({ board }: { board: Board }) {
           </div>
           <div className="mt-0.5 text-[11px] text-ink-500">
             {board.postIds.length}{" "}
-            {board.postIds.length === 1 ? "post" : "posts"}
+            {board.postIds.length === 1 ? "spot" : "spots"}
             {!isMine && owner && <> · by @{owner.username}</>}
             {collabCount > 0 && <> · {collabCount} collab</>}
           </div>

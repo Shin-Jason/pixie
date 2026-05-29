@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import L from "leaflet";
-import { logEvent } from "../data/analytics";
 import {
   MapContainer,
   Marker,
@@ -9,10 +8,51 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
+import exifr from "exifr";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { storage } from "../firebase";
 import { useStore } from "../data/store";
 import TagPicker from "../components/TagPicker";
+import type { PostVisibility } from "../data/types";
+import { geocode, type GeoResult } from "../data/geocode";
+
+// A photo in the composer is either one already saved on the post (an https
+// URL — only relevant in edit mode) or a freshly-selected File that still
+// needs uploading. Keeping both in one ordered list lets the user reorder/
+// remove existing photos and interleave new ones; on submit we upload the
+// new ones and stitch the final URL list back together in display order.
+type PhotoItem =
+  | { kind: "existing"; uid: string; url: string }
+  | { kind: "new"; uid: string; file: File; preview: string };
+
+// Stable per-item id for React keys. URLs alone aren't safe — in edit mode a
+// post could legitimately carry the same photo URL twice, which would
+// collide as keys and make index-based removal target the wrong row.
+const newUid = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `p_${Math.random().toString(36).slice(2)}`;
+
+function previewOf(item: PhotoItem): string {
+  return item.kind === "existing" ? item.url : item.preview;
+}
+
+async function readPhotoCoords(file: File): Promise<[number, number] | null> {
+  try {
+    const gps = await exifr.gps(file);
+    if (
+      gps &&
+      typeof gps.latitude === "number" &&
+      typeof gps.longitude === "number"
+    ) {
+      return [gps.latitude, gps.longitude];
+    }
+  } catch {
+    // exifr throws on unsupported files (HEIC variants, corrupt EXIF, etc.).
+    // Treat as "no GPS" and let the user pick manually.
+  }
+  return null;
+}
 
 const markerIcon = L.divIcon({
   className: "",
@@ -47,70 +87,140 @@ function Recenter({ center }: { center: [number, number] | null }) {
 }
 
 export default function NewPost() {
-  const { addPost, users, currentUser } = useStore();
+  const { id: editId } = useParams();
+  const isEdit = !!editId;
+  const { addPost, updatePost, posts, users, currentUser, friendIdsOf } =
+    useStore();
   const nav = useNavigate();
+
+  const editingPost = isEdit ? posts.find((p) => p.id === editId) : undefined;
 
   const [title, setTitle] = useState("");
   const [locationName, setLocationName] = useState("");
   const [notes, setNotes] = useState("");
-  const [photoItems, setPhotoItems] = useState<{ file: File; preview: string }[]>([]);
+  const [photoItems, setPhotoItems] = useState<PhotoItem[]>([]);
   const [coords, setCoords] = useState<[number, number] | null>(null);
+  // "photo" = auto-set from EXIF; "manual" = user picked/dragged on map;
+  // "search" = chosen from place-search results.
+  const [coordSource, setCoordSource] = useState<
+    "photo" | "manual" | "search" | null
+  >(null);
   const [taggedUserIds, setTaggedUserIds] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
+  const [visibility, setVisibility] = useState<PostVisibility>("friends");
   const [showMap, setShowMap] = useState(false);
   const [showUserTagPicker, setShowUserTagPicker] = useState(false);
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  useEffect(() => { logEvent("screen_view", { screen: "new_post" }); }, []);
-
-  // Revoke blob URLs on unmount to avoid memory leaks
+  // Populate the form once from the post being edited. Guard so we don't
+  // clobber the user's in-progress edits when the Firestore snapshot
+  // re-fires (which produces a new `editingPost` object reference).
+  const hydrated = useRef(false);
   useEffect(() => {
-    return () => photoItems.forEach((p) => URL.revokeObjectURL(p.preview));
-  }, [photoItems]);
+    if (!isEdit || hydrated.current || !editingPost) return;
+    hydrated.current = true;
+    setTitle(editingPost.title);
+    setLocationName(editingPost.locationName);
+    setNotes(editingPost.notes ?? "");
+    setTags(editingPost.tags ?? []);
+    setTaggedUserIds(editingPost.taggedUserIds ?? []);
+    setVisibility(editingPost.visibility ?? "friends");
+    setCoords([editingPost.lat, editingPost.lng]);
+    setCoordSource("manual");
+    setPhotoItems(
+      (editingPost.photos ?? []).map((url) => ({
+        kind: "existing" as const,
+        uid: newUid(),
+        url,
+      }))
+    );
+  }, [isEdit, editingPost]);
 
-  const friends = users.filter((u) => currentUser.friends.includes(u.id));
+  // In edit mode, only the author may edit — bounce others to the post view.
+  useEffect(() => {
+    if (isEdit && editingPost && editingPost.authorId !== currentUser.id) {
+      nav(`/post/${editId}`, { replace: true });
+    }
+  }, [isEdit, editingPost, currentUser.id, editId, nav]);
 
-  const handleFiles = (files: FileList | null) => {
+  // Revoke blob URLs only on unmount (see prior note). Existing-photo URLs
+  // are https and don't need revoking; we only track the object URLs.
+  const allCreatedUrls = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const urls = allCreatedUrls.current;
+    return () => {
+      for (const u of urls) URL.revokeObjectURL(u);
+      urls.clear();
+    };
+  }, []);
+
+  const friendIdSet = new Set(friendIdsOf(currentUser.id));
+  const friends = users.filter((u) => friendIdSet.has(u.id));
+
+  const handleFiles = async (files: FileList | null) => {
     if (!files) return;
-    const newItems = Array.from(files).map((f) => ({
-      file: f,
-      preview: URL.createObjectURL(f),
-    }));
+    const arr = Array.from(files);
+    const newItems: PhotoItem[] = arr.map((f) => {
+      const preview = URL.createObjectURL(f);
+      allCreatedUrls.current.add(preview);
+      return { kind: "new" as const, uid: newUid(), file: f, preview };
+    });
     setPhotoItems((prev) => [...prev, ...newItems]);
+
+    // If no coords yet, try to pull GPS from the new uploads in order.
     if (!coords) {
-      setCoords([
-        37.42 + (Math.random() - 0.5) * 0.05,
-        -122.17 + (Math.random() - 0.5) * 0.05,
-      ]);
+      for (const f of arr) {
+        const gps = await readPhotoCoords(f);
+        if (gps) {
+          setCoords(gps);
+          setCoordSource("photo");
+          return;
+        }
+      }
     }
   };
 
   const removePhoto = (idx: number) => {
     setPhotoItems((prev) => {
-      URL.revokeObjectURL(prev[idx].preview);
+      const item = prev[idx];
+      if (item.kind === "new") {
+        URL.revokeObjectURL(item.preview);
+        allCreatedUrls.current.delete(item.preview);
+      }
       return prev.filter((_, i) => i !== idx);
     });
   };
 
-  const canPost = title.trim() && coords && photoItems.length > 0;
+  const missing: string[] = [];
+  if (!title.trim()) missing.push("a title");
+  if (!coords) missing.push("a location");
+  if (photoItems.length === 0) missing.push("at least one photo");
+  const canPost = missing.length === 0;
 
   const submit = async () => {
     if (!canPost || !coords || submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
+      // Upload any new files, keep existing URLs, preserve display order.
       const uploadId = Date.now();
       const photoUrls = await Promise.all(
-        photoItems.map(async ({ file }) => {
+        photoItems.map(async (item, i) => {
+          if (item.kind === "existing") return item.url;
+          // Prefix with the index so two files chosen with the same name in
+          // one submit don't overwrite each other in Storage.
           const storageRef = ref(
             storage,
-            `posts/${currentUser.id}/${uploadId}/${file.name}`
+            `posts/${currentUser.id}/${uploadId}/${i}-${item.file.name}`
           );
-          await uploadBytes(storageRef, file);
+          await uploadBytes(storageRef, item.file);
           return getDownloadURL(storageRef);
         })
       );
-      const post = await addPost({
+
+      const fields = {
         title: title.trim(),
         locationName: locationName.trim() || "Unknown location",
         lat: coords[0],
@@ -119,13 +229,49 @@ export default function NewPost() {
         photos: photoUrls,
         taggedUserIds,
         tags,
-      });
-      nav(`/post/${post.id}`);
+        visibility,
+      };
+
+      if (isEdit && editId) {
+        updatePost(editId, fields);
+        nav(`/post/${editId}`, { replace: true });
+      } else {
+        const post = await addPost(fields);
+        // Replace /new in history so Back goes to the feed, not the composer.
+        nav(`/post/${post.id}`, { replace: true });
+      }
     } catch (e) {
-      console.error("Failed to post:", e);
+      console.error("Failed to save post:", e);
+      const code = (e as { code?: string })?.code ?? "";
+      const isStorage = code.startsWith("storage/");
+      setSubmitError(
+        isStorage
+          ? "Photo upload isn't working right now. Please try again in a moment."
+          : "Couldn't save. Check your internet connection and try again."
+      );
       setSubmitting(false);
     }
   };
+
+  const saveLabel = isEdit ? "Save" : "Post";
+
+  // Store gates rendering behind `ready`, so `posts` is fully loaded by the
+  // time we render. If we're in edit mode and the post still isn't found,
+  // it genuinely doesn't exist (deleted or bad link) — show a dead end
+  // instead of a blank "Edit Spot" form that silently no-ops on save.
+  if (isEdit && !editingPost) {
+    return (
+      <div className="p-8 text-center text-sm text-ink-500">
+        That spot doesn't exist.{" "}
+        <button
+          onClick={() => nav("/", { replace: true })}
+          className="font-semibold text-moss-700 hover:underline"
+        >
+          Back to feed
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -136,15 +282,28 @@ export default function NewPost() {
         >
           Cancel
         </button>
-        <h1 className="display text-lg font-semibold text-ink-900">New Spot</h1>
+        <h1 className="display text-lg font-semibold text-ink-900">
+          {isEdit ? "Edit Spot" : "New Spot"}
+        </h1>
         <button
           onClick={submit}
           disabled={!canPost || submitting}
+          title={!canPost ? `Add ${missing.join(" and ")} to ${saveLabel.toLowerCase()}` : undefined}
           className="rounded-full bg-moss-700 px-4 py-1.5 text-sm font-semibold text-cream-50 shadow-soft transition hover:bg-moss-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {submitting ? "Posting…" : "Post"}
+          {submitting ? "Saving…" : saveLabel}
         </button>
       </header>
+
+      {!canPost && (
+        <div className="border-b border-cream-300/60 bg-cream-100/70 px-4 py-2 text-xs text-ink-600">
+          Still need:{" "}
+          <span className="font-semibold text-ink-800">
+            {missing.join(", ")}
+          </span>
+          .
+        </div>
+      )}
 
       <div className="space-y-4 p-4">
         <input
@@ -166,13 +325,41 @@ export default function NewPost() {
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setShowMap((s) => !s)}
-            className="flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-soft hover:bg-cream-100"
+            className={`flex max-w-[60%] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-soft transition ${
+              coords
+                ? "border-moss-200 bg-moss-50 text-moss-700 hover:bg-moss-100"
+                : "border-cream-300 bg-white text-ink-700 hover:bg-cream-100"
+            }`}
           >
             <PinIcon />
-            {coords
-              ? `${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}`
-              : "Select coordinates"}
+            {coords ? (
+              <>
+                <span className="truncate">
+                  {locationName.trim() ||
+                    `${coords[0].toFixed(4)}, ${coords[1].toFixed(4)}`}
+                </span>
+                {coordSource === "photo" && (
+                  <span className="shrink-0 rounded-full bg-moss-100 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-moss-700">
+                    from photo
+                  </span>
+                )}
+              </>
+            ) : (
+              "Set location"
+            )}
           </button>
+          {coords && (
+            <button
+              onClick={() => {
+                setCoords(null);
+                setCoordSource(null);
+              }}
+              className="flex items-center gap-1 rounded-full border border-cream-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-500 shadow-soft hover:bg-cream-100"
+              title="Clear location"
+            >
+              × clear
+            </button>
+          )}
           <button
             onClick={() => setShowUserTagPicker((s) => !s)}
             className="flex items-center gap-1.5 rounded-full border border-cream-300 bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-soft hover:bg-cream-100"
@@ -192,28 +379,18 @@ export default function NewPost() {
         </div>
 
         {showMap && (
-          <div className="overflow-hidden rounded-2xl border border-cream-300 bg-white shadow-soft">
-            <div className="bg-cream-100 px-3 py-2 text-xs font-medium text-ink-600">
-              Tap on the map to set the spot
-            </div>
-            <div style={{ height: 240 }}>
-              <MapContainer
-                center={coords ?? [37.7749, -122.4194]}
-                zoom={11}
-                style={{ height: "100%", width: "100%" }}
-              >
-                <TileLayer
-                  attribution='&copy; OpenStreetMap'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-                <ClickToPlace
-                  onChange={(lat, lng) => setCoords([lat, lng])}
-                />
-                {coords && <Marker position={coords} icon={markerIcon} />}
-                <Recenter center={coords} />
-              </MapContainer>
-            </div>
-          </div>
+          <MapPicker
+            coords={coords}
+            onPick={(lat, lng, source, label) => {
+              setCoords([lat, lng]);
+              setCoordSource(source);
+              // Only auto-fill the location name from search if the user
+              // hasn't typed one yet — don't overwrite their own wording.
+              if (source === "search" && label && !locationName.trim()) {
+                setLocationName(label);
+              }
+            }}
+          />
         )}
 
         {showUserTagPicker && (
@@ -222,6 +399,11 @@ export default function NewPost() {
               Tag friends
             </div>
             <div className="flex flex-wrap gap-2">
+              {friends.length === 0 && (
+                <span className="text-xs italic text-ink-500">
+                  Add some friends first to tag them.
+                </span>
+              )}
               {friends.map((f) => {
                 const on = taggedUserIds.includes(f.id);
                 return (
@@ -248,19 +430,17 @@ export default function NewPost() {
           </div>
         )}
 
-        {showTagPicker && (
-          <TagPicker selected={tags} onChange={setTags} />
-        )}
+        {showTagPicker && <TagPicker selected={tags} onChange={setTags} />}
 
         <div>
           <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-500">
             Photos
           </label>
           <div className="flex flex-wrap gap-2">
-            {photoItems.map(({ preview }, i) => (
-              <div key={i} className="relative">
+            {photoItems.map((item, i) => (
+              <div key={item.uid} className="relative">
                 <img
-                  src={preview}
+                  src={previewOf(item)}
                   alt=""
                   className="h-20 w-20 rounded-2xl object-cover shadow-soft"
                 />
@@ -299,11 +479,187 @@ export default function NewPost() {
           />
         </div>
 
-        {!canPost && (
-          <p className="text-xs italic text-ink-500">
-            Add a title, at least one photo, and pick a spot to post.
-          </p>
+        <div>
+          <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-500">
+            Who can see this?
+          </label>
+          <div className="flex gap-2">
+            {(
+              [
+                {
+                  v: "friends" as const,
+                  label: "Friends",
+                  hint: "Only your network",
+                },
+                {
+                  v: "public" as const,
+                  label: "Public",
+                  hint: "Anyone can discover it",
+                },
+              ]
+            ).map(({ v, label, hint }) => (
+              <button
+                key={v}
+                onClick={() => setVisibility(v)}
+                className={`flex-1 rounded-2xl border px-3 py-2.5 text-left transition ${
+                  visibility === v
+                    ? "border-moss-600 bg-moss-50"
+                    : "border-cream-300 bg-white hover:bg-cream-50"
+                }`}
+              >
+                <div
+                  className={`text-sm font-semibold ${
+                    visibility === v ? "text-moss-800" : "text-ink-800"
+                  }`}
+                >
+                  {label}
+                </div>
+                <div className="text-[11px] text-ink-500">{hint}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {submitError && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-clay-300 bg-clay-50 p-3 text-xs text-clay-700"
+          >
+            {submitError}
+          </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function MapPicker({
+  coords,
+  onPick,
+}: {
+  coords: [number, number] | null;
+  onPick: (
+    lat: number,
+    lng: number,
+    source: "manual" | "search",
+    label?: string
+  ) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [results, setResults] = useState<GeoResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  // Monotonic id so an older, slower geocode response can't clobber the
+  // results of a newer search that the user kicked off after it.
+  const reqId = useRef(0);
+
+  const runSearch = async () => {
+    const q = search.trim();
+    if (!q || searching) return;
+    const myReq = ++reqId.current;
+    setSearching(true);
+    setSearchError(null);
+    setResults([]);
+    try {
+      const found = await geocode(q);
+      if (myReq !== reqId.current) return; // a newer search superseded this one
+      if (found.length === 0) setSearchError("No places found.");
+      setResults(found);
+    } catch {
+      if (myReq !== reqId.current) return;
+      setSearchError("Search failed — drop the pin manually instead.");
+    } finally {
+      if (myReq === reqId.current) setSearching(false);
+    }
+  };
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-cream-300 bg-white shadow-soft">
+      <div className="flex items-center gap-2 border-b border-cream-200 bg-cream-100 px-3 py-2">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              runSearch();
+            }
+          }}
+          placeholder="Search a place, e.g. Blue Bottle, SF"
+          className="flex-1 rounded-full border border-cream-300 bg-white px-3 py-1 text-xs placeholder-ink-400 focus:border-moss-500 focus:outline-none"
+        />
+        <button
+          onClick={runSearch}
+          disabled={!search.trim() || searching}
+          className="rounded-full bg-moss-700 px-3 py-1 text-xs font-semibold text-cream-50 disabled:opacity-40"
+        >
+          {searching ? "…" : "Search"}
+        </button>
+      </div>
+
+      {(results.length > 0 || searchError) && (
+        <div className="max-h-36 overflow-y-auto border-b border-cream-200 bg-cream-50">
+          {searchError && (
+            <div className="px-3 py-2 text-xs italic text-ink-500">
+              {searchError}
+            </div>
+          )}
+          {results.map((r, i) => {
+            const [primary, ...rest] = r.label.split(",");
+            return (
+              <button
+                key={i}
+                onClick={() => {
+                  onPick(r.lat, r.lng, "search", primary.trim());
+                  setResults([]);
+                  setSearch("");
+                }}
+                className="block w-full px-3 py-2 text-left hover:bg-cream-100"
+                title={r.label}
+              >
+                <div className="truncate text-xs font-semibold text-ink-900">
+                  {primary.trim()}
+                </div>
+                {rest.length > 0 && (
+                  <div className="truncate text-[10px] text-ink-400">
+                    {rest.join(",").trim()}
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="bg-cream-100 px-3 py-2 text-xs font-medium text-ink-600">
+        Tap the map or drag the pin to fine-tune
+      </div>
+      <div style={{ height: 240 }}>
+        <MapContainer
+          center={coords ?? [37.7749, -122.4194]}
+          zoom={11}
+          style={{ height: "100%", width: "100%" }}
+        >
+          <TileLayer
+            attribution='&copy; OpenStreetMap'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <ClickToPlace onChange={(lat, lng) => onPick(lat, lng, "manual")} />
+          {coords && (
+            <Marker
+              position={coords}
+              icon={markerIcon}
+              draggable
+              eventHandlers={{
+                dragend: (e) => {
+                  const ll = (e.target as L.Marker).getLatLng();
+                  onPick(ll.lat, ll.lng, "manual");
+                },
+              }}
+            />
+          )}
+          <Recenter center={coords} />
+        </MapContainer>
       </div>
     </div>
   );

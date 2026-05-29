@@ -4,7 +4,7 @@ import Avatar from "../components/Avatar";
 import { timeAgo } from "../components/util";
 import { useStore } from "../data/store";
 import type { NotificationItem } from "../data/types";
-import { logEvent } from "../data/analytics";
+import { logEvent } from "../data/metrics";
 
 export default function Notifications() {
   const {
@@ -13,6 +13,8 @@ export default function Notifications() {
     markNotificationsRead,
     getUser,
     posts,
+    acceptFriendRequest,
+    declineFriendRequest,
   } = useStore();
 
   // Snapshot the "last read" value once when entering the screen so the
@@ -29,7 +31,7 @@ export default function Notifications() {
     <div>
       <header className="sticky top-0 z-20 border-b border-cream-300/60 bg-cream-50/95 px-5 pt-5 pb-3 backdrop-blur">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
-          Trail
+          Pixie
         </p>
         <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
           Activity
@@ -48,7 +50,17 @@ export default function Notifications() {
           {notifications.map((n) => {
             const fromUser = getUser(n.fromUserId);
             const post = n.postId ? posts.find((p) => p.id === n.postId) : null;
-            const unread = n.createdAt > lastReadSnapshot;
+            // friend_request notifications use a synthetic "now" timestamp
+            // (see store.tsx), so they'd always read as unread. Treat them as
+            // always-actionable instead of using the read/unread comparison.
+            // friend_request rows use createdAt: 0 as a sentinel; treat
+            // them as always "unread" so the dot persists until accept/
+            // decline. timeAgo() never sees that value (we hide the row's
+            // timestamp below for this type).
+            const unread =
+              n.type === "friend_request"
+                ? true
+                : n.createdAt > lastReadSnapshot;
             return (
               <li key={n.id}>
                 <NotificationRow
@@ -68,6 +80,16 @@ export default function Notifications() {
                   postTitle={post?.title}
                   postPhoto={post?.photos[0]}
                   unread={unread}
+                  onAccept={
+                    n.type === "friend_request"
+                      ? () => acceptFriendRequest(n.fromUserId)
+                      : undefined
+                  }
+                  onDecline={
+                    n.type === "friend_request"
+                      ? () => declineFriendRequest(n.fromUserId)
+                      : undefined
+                  }
                 />
               </li>
             );
@@ -87,6 +109,8 @@ function NotificationRow({
   postTitle,
   postPhoto,
   unread,
+  onAccept,
+  onDecline,
 }: {
   n: NotificationItem;
   fromUserName: string;
@@ -96,6 +120,8 @@ function NotificationRow({
   postTitle?: string;
   postPhoto?: string;
   unread: boolean;
+  onAccept?: () => void;
+  onDecline?: () => void;
 }) {
   const verb = (() => {
     switch (n.type) {
@@ -106,25 +132,29 @@ function NotificationRow({
       case "tag":
         return "tagged you in";
       case "save":
-        return "saved your post to";
+        return "saved your spot to";
       case "collab":
         return "added you to the board";
+      case "friend_request":
+        return "wants to be your friend";
     }
   })();
 
   const targetHref = (() => {
+    if (n.type === "friend_request") return undefined;
     if (n.type === "collab" || n.type === "save") {
       return n.boardId ? `/board/${n.boardId}` : undefined;
     }
     return n.postId ? `/post/${n.postId}` : undefined;
   })();
 
-  const targetLabel =
-    n.type === "collab" || n.type === "save"
-      ? `"${n.text ?? "a board"}"`
-      : postTitle
-      ? `"${postTitle}"`
-      : "a post";
+  const targetLabel = (() => {
+    if (n.type === "friend_request") return "";
+    if (n.type === "collab" || n.type === "save") {
+      return `"${n.text ?? "a board"}"`;
+    }
+    return postTitle ? `"${postTitle}"` : "a spot";
+  })();
 
   const Inner = (
     <div className="flex items-center gap-3 px-4 py-3">
@@ -150,19 +180,43 @@ function NotificationRow({
           ) : (
             <span className="font-semibold text-ink-900">{fromUserName}</span>
           )}{" "}
-          <span className="text-ink-600">{verb}</span>{" "}
-          <span className="font-medium text-moss-700">{targetLabel}</span>
+          <span className="text-ink-600">{verb}</span>
+          {targetLabel && (
+            <>
+              {" "}
+              <span className="font-medium text-moss-700">{targetLabel}</span>
+            </>
+          )}
         </div>
         {n.text && n.type !== "save" && n.type !== "collab" && (
           <div className="mt-0.5 line-clamp-1 text-xs italic text-ink-600">
             "{n.text}"
           </div>
         )}
-        <div className="mt-0.5 text-[10px] uppercase tracking-wider text-ink-400">
-          @{fromUsername} · {timeAgo(n.createdAt)}
-        </div>
+        {n.type !== "friend_request" && (
+          <div className="mt-0.5 text-[10px] uppercase tracking-wider text-ink-400">
+            @{fromUsername} · {timeAgo(n.createdAt)}
+          </div>
+        )}
+        {n.type === "friend_request" && (
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              onClick={onAccept}
+              className="rounded-full bg-moss-700 px-3 py-1 text-xs font-semibold text-cream-50 hover:bg-moss-800"
+            >
+              Accept
+            </button>
+            <button
+              onClick={onDecline}
+              className="rounded-full bg-cream-100 px-3 py-1 text-xs font-semibold text-ink-700 hover:bg-cream-200"
+              title="They won't be notified"
+            >
+              Decline
+            </button>
+          </div>
+        )}
       </div>
-      {postPhoto && (
+      {postPhoto && n.type !== "friend_request" && (
         <img
           src={postPhoto}
           alt=""

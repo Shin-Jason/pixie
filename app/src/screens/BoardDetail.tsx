@@ -4,7 +4,7 @@ import Avatar from "../components/Avatar";
 import UserPostsView from "../components/UserPostsView";
 import { useStore } from "../data/store";
 import type { BoardVisibility } from "../data/types";
-import { logEvent } from "../data/analytics";
+import { logEvent } from "../data/metrics";
 
 export default function BoardDetail() {
   const { id } = useParams();
@@ -156,7 +156,7 @@ export default function BoardDetail() {
             )}
             <div className="mt-2 text-xs text-ink-500">
               {board.postIds.length}{" "}
-              {board.postIds.length === 1 ? "post" : "posts"}
+              {board.postIds.length === 1 ? "spot" : "spots"}
               {!isOwner && owner && (
                 <>
                   {" "}

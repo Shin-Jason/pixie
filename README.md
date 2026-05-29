@@ -1,9 +1,9 @@
-# Trail
+# Pixie
 
 A geo-located photo-sharing platform for friends. Discover what people you know
 have done in a place, post your own spots, and save ideas for trips.
 
-> CS 278 final project · React + TypeScript + Vite + Leaflet · prototype only.
+> CS 278 final project · React + TypeScript + Vite + Leaflet · Firebase backend.
 
 ## Run it
 
@@ -14,56 +14,92 @@ cd app
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # production build (verifies type-check)
+npm test         # run the test suite (Vitest)
 ```
+
+The Firebase project config is committed in [app/src/firebase.ts](app/src/firebase.ts) — no `.env` setup needed. Sign in with Google or email/password; first sign-in routes through a username picker before landing on the feed.
+
+## Tests
+
+```bash
+cd app
+npm test          # one-shot run (used in CI / before pushing)
+npm run test:watch  # re-run on file save
+```
+
+Tests live next to the code they cover (`*.test.ts`), and are powered by
+[Vitest](https://vitest.dev/). The current suite focuses on the analytics
+compute functions in [app/src/data/metrics.ts](app/src/data/metrics.ts) —
+see [METRICS.md](METRICS.md) for what's being measured and why.
+
+## Analytics
+
+User-interaction metrics are documented in **[METRICS.md](METRICS.md)** —
+event log schema, the metric catalog, how to read it back through the
+Firebase Console, and how to run the same compute functions against an
+exported snapshot for the class writeup.
 
 ## Features
 
-**Feed**
-- Friend-network feed (only posts by you and your friends)
-- Sort by recent / most liked / most recommended
-- Search across title, location, notes, tags, and friends
-- Tag filter bar — selected tags pin to the front and show a clear active state with an `×`
-- Tag selection is shared across Feed and Map; clicking any tag chip on a post jumps to Feed with that tag selected
-
-**Map**
-- Leaflet + OpenStreetMap, single-hue moss color ramp by post count at a place
-  (1 / 2–3 / 4+) with size scaling — distinguishable at a glance
-- Recommended places carry a gold star inside the pin
-- Year-range filter (from / to dropdowns)
-- Tag filter (shared with Feed)
-- Click a multi-post pin → cluster popup with all posts at that location
-- Place name in popup → `/place/:latlng` (place detail screen)
+**Feed & Map** (one screen, two views)
+- **Scope toggle — My network / Everyone:** "My network" shows posts by you and
+  your friends; "Everyone" also surfaces every **public** post. Applies to both
+  the map and the grid.
+- **Map view:** Leaflet + OpenStreetMap. Centers on your location on load (with
+  permission; falls back to the Bay Area). Pins come in three clear categories —
+  **Spot** (moss dot), **Recommended** (amber star — has ≥1 endorsement), and
+  **Trending** (clay flame — posted recently with high engagement). Multi-post
+  places show a count badge and open a cluster popup. The search box acts as an
+  **area search**: type "Palo Alto" and the map flies there.
+- **Grid view:** square photo grid, each cell tagged with the author's avatar +
+  name. The search box here filters across title, location, notes, tags, and
+  friends.
+- Year-range + tag filters; the filtered count shows under the tag bar. Tag chips
+  on a post jump to the feed with that tag selected.
 
 **Posts**
-- New post flow: title, location description, tap-to-set coordinates on a mini map,
-  photo upload (multi), tag friends, tag with topic chips (search/create custom), notes
-- Post detail: photo grid, location chip → map, like, comment, **save**, **recommend
-  this spot** (with optional 80-char note), inline endorser list with notes
+- New post: title, location name, **place search + tap/drag the pin** on a mini
+  map, multi-photo upload (Firebase Storage), tag friends, topic chips, notes,
+  and a **visibility** choice — **Friends** (network only, default) or **Public**.
+- Post detail: photo grid with **tap-to-open full-screen lightbox**, location
+  chip → map, like, comment (**with single-level replies**), **save**, **recommend
+  this spot** (optional 80-char note), inline endorser list with notes.
+- **Edit / delete your own posts** (delete also cleans up your comments and board
+  references); authors see a visibility badge on their own spots.
 - Recommended-by panel respects privacy: in-network endorsers shown by username +
-  their note; everyone else collapses into "+ N people outside your network"
+  their note; everyone else collapses into "+ N people outside your network".
 
 **Boards (Save for later)**
-- Bookmark icon on every post → board picker bottom sheet
+- Bookmark on any post → board picker bottom sheet
 - Each user has a default "Saved" board; create more for trip planning, themed lists, etc.
-- Visibility per board: **private**, **shared** (with collaborator friends), **public**
+- Per-board visibility: **private**, **shared** (with collaborator friends), **public**
 - Public boards appear on the owner's profile
-- Collaborators can save/unsave to a shared board; only the owner can rename, set
-  visibility, manage collaborators, or delete
+- Collaborators can save/unsave; only the owner can rename, set visibility, manage
+  collaborators, or delete
 
 **Place detail** (`/place/:latlng`)
-- All posts at a single location, plus stats (post count, total recommendations,
-  contributor count) and a contributor avatar stack
+- All posts at a single location, plus post count, total recommendations, and
+  contributor avatars
+
+**Friends & requests**
+- Adding a friend sends a **request** the recipient accepts or declines (no more
+  instant add). Friendship is modeled symmetrically — see Backend below.
+- Profile → Friends: incoming requests, sent requests, current friends, a
+  **search** box, and **"People you may know"** suggestions ranked by mutual
+  friends.
+- Mutual-friend counts shown on profiles and suggestions.
 
 **User profiles**
-- Name, username, bio, avatar (optional), friend count, post count
+- Name, username, bio, avatar, friend count, post count, mutual-friend count
 - Toggle "chronological feed" / "map view" of that user's posts
-- Public boards row
-- Add / remove friend (your own profile shows the same dual view + settings)
+- Public boards row; friend-request button reflecting state (Add / Request sent /
+  Accept / Friends)
 
 **Activity (notifications)**
 - Bottom-nav tab with unread dot
-- Surfaces: comments on your posts, recommendations of your posts (with the note),
-  tags of you, saves of your posts to public boards, board-collaborator invites
+- Surfaces: **friend requests** (with inline Accept / Decline), comments on your
+  posts, recommendations of your posts (with note), tags of you, saves of your
+  posts to public boards, board-collaborator invites
 - Tap a notification to jump to the relevant post or board
 
 **Design**
@@ -72,66 +108,61 @@ npm run build    # production build (verifies type-check)
   for display + Inter for body
 - Floating pill bottom nav
 
-## What's mocked vs. real
+## Backend
 
-This is a **prototype**. There is no backend; everything runs in the browser:
+Firebase (project `trail-674d5`):
 
-- **Storage**: all state (users, posts, comments, boards, recommendations, custom
-  tags, notification read-state) is persisted to `localStorage` under `geofeed.v5`.
-  No server, no auth, no real network calls.
-- **Auth**: there is no login. Switch which user you're "viewing as" via
-  Profile → Settings → "View as" dropdown.
-- **Photo upload**: file picker reads the image as a data URL — no cloud storage.
-  Existing seed photos are hot-linked from Unsplash.
-- **Coordinates from photo metadata**: not implemented. Set the location by tapping
-  the inline map in the New Post form.
-- **Notifications**: derived from existing data each render; no push, no email,
-  no server-side fan-out.
-- **Real-time**: none. There is no other client to sync with.
-- **Friend graph growth**: only via the in-app toggle; no invites, no search-by-name,
-  no friend-of-friend suggestions.
-- **Privacy enforcement**: the friends-only filter and out-of-network endorser
-  hiding are enforced client-side only — fine for a prototype, would need a real
-  backend to be trustworthy.
-- **The "must post to view map" gate** mentioned in the design doc is intentionally
-  off for demo purposes.
+- **Auth** — Google sign-in + email/password. Auth state is wired through
+  [app/src/data/AuthProvider.tsx](app/src/data/AuthProvider.tsx).
+- **Firestore** — `users`, `posts`, `comments`, `boards` collections. The store
+  ([app/src/data/store.tsx](app/src/data/store.tsx)) subscribes via `onSnapshot`,
+  so changes propagate live across clients. Notable fields added over time:
+  `Post.visibility` (`public` | `friends`, missing = friends), `Comment.parentId`
+  (single-level reply threading), and friend-request state on the user doc
+  (`outgoingRequests`, `declinedRequests`, `removedFriends`).
+- **Storage** — uploaded photos live under `posts/{uid}/{ts}/{i}-{filename}`.
 
-## Reset / explore
+**Friendship model:** Firestore rules only let each user write their *own* doc, so
+a friendship can't be written to both sides atomically. It's modeled
+**symmetrically** instead — A and B are friends if either lists the other in
+`friends`, minus anyone either side put in `removedFriends`. Sending a request
+adds the target to the sender's `outgoingRequests`; accepting adds the sender to
+the accepter's `friends`. Always read friendship through the store helpers
+(`areFriends` / `friendIdsOf` / `friendStatus`), never `user.friends` directly.
 
-If you change the seed data or want a fresh start:
-
-1. Open the app
-2. Profile → Settings → "Reset demo data"
-
-The seed includes 5 users with friendships, 27 posts spanning 2023–2026 across the
-Bay Area, several multi-post locations (to demo clusters), recommendation notes,
-and example boards (`Saved`, `SF Day Trip`, `Bay Area Outdoors`, `Cafe Tour`,
-`Dog-Friendly Spots`).
+Privacy note: the network/public scoping, friends-only filter, and out-of-network
+endorser hiding are enforced **client-side**. A post opened by direct URL still
+loads regardless of visibility (Firestore reads are open). For production these
+checks should move into Firestore security rules.
 
 ## Project structure
 
 ```
 app/
   src/
-    components/        Avatar, BottomNav, BoardCard/Cover/Picker, PostCard,
-                       SaveButton, TagFilterBar, TagPicker, TagPill,
-                       UserPostsView, BookmarkIcon, util
+    firebase.ts          Firebase init (auth, db, storage)
     data/
-      seed.ts          users, posts, comments, boards, endorsement notes
-      store.tsx        StoreProvider + useStore (localStorage-backed mock backend)
-      tags.ts          default tags + color helper
-      types.ts         User, Post, Comment, Board, Notification, EndorsementMeta
+      AuthProvider.tsx   firebaseUser + pixieUser + loading
+      store.tsx          Firestore-backed StoreProvider + useStore
+      types.ts           User, Post (+ visibility), Comment (+ parentId), Board, NotificationItem
+      tags.ts            default tags + color helper
+      geocode.ts         Nominatim (OpenStreetMap) place-search helper
+      metrics.ts         analytics event log + pure compute functions
+    components/          AppShell, Avatar, BottomNav, PostCard, BoardCard/Cover/Picker,
+                         SaveButton, TagFilterBar, TagPicker, TagPill, UserPostsView,
+                         BookmarkIcon, PublicBoardsRow, util
     screens/
-      Feed.tsx         home feed
-      MapView.tsx      clustered map with year + tag filters
-      NewPost.tsx      post creation form
-      PostDetail.tsx   single post + recommend/note + comments
-      PlaceDetail.tsx  all posts at a single location
-      Profile.tsx      self profile + friends/privacy/settings
-      UserProfile.tsx  another user's profile
-      Boards.tsx       all your boards
-      BoardDetail.tsx  single board + posts + collaborator management
-      Notifications.tsx activity inbox
-    App.tsx            router
-    main.tsx           entry
+      Login.tsx          Google + email/password
+      PickUsername.tsx   first-sign-in profile setup
+      Feed.tsx           home feed — map + grid views, scope toggle, pins, area search
+      NewPost.tsx        post create & edit (/new and /edit/:id): map pin, place search, photos, visibility
+      PostDetail.tsx     post + lightbox + recommend/note + comments/replies + edit/delete
+      PlaceDetail.tsx    all posts at one location
+      Profile.tsx        self profile + friends/requests/suggestions/privacy/settings
+      UserProfile.tsx    another user's profile + friend-request button
+      Boards.tsx         all your boards
+      BoardDetail.tsx    single board + posts + collaborator management
+      Notifications.tsx  activity inbox (incl. friend requests)
+    App.tsx              router + auth gating
+    main.tsx             entry
 ```

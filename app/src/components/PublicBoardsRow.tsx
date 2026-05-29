@@ -36,7 +36,7 @@ export default function PublicBoardsRow({
               </div>
               <div className="text-[11px] text-ink-500">
                 {b.postIds.length}{" "}
-                {b.postIds.length === 1 ? "post" : "posts"}
+                {b.postIds.length === 1 ? "spot" : "spots"}
               </div>
             </div>
           </Link>

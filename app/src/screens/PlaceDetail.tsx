@@ -6,7 +6,7 @@ import Avatar from "../components/Avatar";
 import PostCard from "../components/PostCard";
 import { fmtCoords } from "../components/util";
 import { useStore } from "../data/store";
-import { logEvent } from "../data/analytics";
+import { logEvent } from "../data/metrics";
 
 const STAR_PATH =
   "M12 2l2.6 6.5 6.9.5-5.3 4.5 1.7 6.7L12 16.6 6.1 20.2l1.7-6.7L2.5 9l6.9-.5z";

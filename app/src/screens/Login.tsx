@@ -40,7 +40,7 @@ export default function Login() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
             Welcome to
           </p>
-          <h1 className="display text-5xl font-semibold text-ink-900">Trail</h1>
+          <h1 className="display text-5xl font-semibold text-ink-900">Pixie</h1>
           <p className="mt-2 text-sm text-ink-500">
             Share and discover spots with friends
           </p>

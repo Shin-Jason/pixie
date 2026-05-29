@@ -4,12 +4,24 @@ import Avatar from "../components/Avatar";
 import PublicBoardsRow from "../components/PublicBoardsRow";
 import UserPostsView from "../components/UserPostsView";
 import { useStore } from "../data/store";
-import { logEvent } from "../data/analytics";
+import { logEvent } from "../data/metrics";
 
 export default function UserProfile() {
   const { id } = useParams();
   const nav = useNavigate();
-  const { getUser, posts, currentUser, toggleFriend } = useStore();
+  const {
+    getUser,
+    posts,
+    currentUser,
+    friendStatus,
+    friendIdsOf,
+    mutualCountWith,
+    sendFriendRequest,
+    cancelFriendRequest,
+    acceptFriendRequest,
+    declineFriendRequest,
+    removeFriend,
+  } = useStore();
   const user = id ? getUser(id) : undefined;
 
   useEffect(() => {
@@ -20,6 +32,10 @@ export default function UserProfile() {
     () => (user ? posts.filter((p) => p.authorId === user.id) : []),
     [posts, user]
   );
+
+  const status = user ? friendStatus(user.id) : "none";
+  const symmetricFriendCount = user ? friendIdsOf(user.id).length : 0;
+  const mutual = user && status !== "self" ? mutualCountWith(user.id) : 0;
 
   if (!user) {
     return (
@@ -33,7 +49,6 @@ export default function UserProfile() {
   }
 
   const isSelf = user.id === currentUser.id;
-  const isFriend = currentUser.friends.includes(user.id);
 
   return (
     <div>
@@ -73,10 +88,10 @@ export default function UserProfile() {
                 {user.description}
               </p>
             )}
-            <div className="mt-3 flex gap-4 text-xs text-ink-600">
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-600">
               <span>
                 <strong className="display text-base font-semibold text-ink-900">
-                  {user.friends.length}
+                  {symmetricFriendCount}
                 </strong>{" "}
                 friends
               </span>
@@ -86,19 +101,22 @@ export default function UserProfile() {
                 </strong>{" "}
                 spots
               </span>
+              {!isSelf && mutual > 0 && (
+                <span className="text-moss-700">
+                  {mutual} mutual {mutual === 1 ? "friend" : "friends"}
+                </span>
+              )}
             </div>
           </div>
           {!isSelf && (
-            <button
-              onClick={() => toggleFriend(user.id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                isFriend
-                  ? "bg-cream-100 text-ink-700"
-                  : "bg-moss-700 text-cream-50 hover:bg-moss-800"
-              }`}
-            >
-              {isFriend ? "Friends" : "Add friend"}
-            </button>
+            <FriendButton
+              status={status}
+              onAdd={() => sendFriendRequest(user.id)}
+              onCancel={() => cancelFriendRequest(user.id)}
+              onAccept={() => acceptFriendRequest(user.id)}
+              onDecline={() => declineFriendRequest(user.id)}
+              onRemove={() => removeFriend(user.id)}
+            />
           )}
         </div>
       </section>
@@ -110,5 +128,85 @@ export default function UserProfile() {
 
       <UserPostsView posts={userPosts} />
     </div>
+  );
+}
+
+type FriendBtnStatus =
+  | "self"
+  | "friends"
+  | "outgoing_pending"
+  | "incoming_pending"
+  | "none";
+
+function FriendButton({
+  status,
+  onAdd,
+  onCancel,
+  onAccept,
+  onDecline,
+  onRemove,
+}: {
+  status: FriendBtnStatus;
+  onAdd: () => void;
+  onCancel: () => void;
+  onAccept: () => void;
+  onDecline: () => void;
+  onRemove: () => void;
+}) {
+  if (status === "self") return null;
+  if (status === "friends") {
+    return (
+      <button
+        onClick={() => {
+          if (confirm("Remove this friend? You can send a new request later.")) {
+            onRemove();
+          }
+        }}
+        className="group relative rounded-full bg-moss-100 px-3 py-1.5 text-xs font-semibold text-moss-700 transition hover:bg-clay-50 hover:text-clay-700"
+        title="Tap to remove friend"
+      >
+        <span className="group-hover:hidden">✓ Friends</span>
+        <span className="hidden group-hover:inline">Remove</span>
+      </button>
+    );
+  }
+  if (status === "outgoing_pending") {
+    return (
+      <button
+        onClick={onCancel}
+        className="group rounded-full bg-cream-100 px-3 py-1.5 text-xs font-semibold text-ink-600 hover:bg-cream-200"
+        title="Tap to cancel"
+      >
+        <span className="group-hover:hidden">Request sent</span>
+        <span className="hidden group-hover:inline">Cancel</span>
+      </button>
+    );
+  }
+  if (status === "incoming_pending") {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <button
+          onClick={onAccept}
+          className="rounded-full bg-moss-700 px-3 py-1.5 text-xs font-semibold text-cream-50 hover:bg-moss-800"
+        >
+          Accept request
+        </button>
+        <button
+          onClick={onDecline}
+          className="text-[11px] font-medium text-ink-500 hover:text-ink-700"
+          title="They won't be notified"
+        >
+          Decline
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button
+      onClick={onAdd}
+      className="rounded-full bg-moss-700 px-3 py-1.5 text-xs font-semibold text-cream-50 hover:bg-moss-800"
+    >
+      Add friend
+    </button>
   );
 }

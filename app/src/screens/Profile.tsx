@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useStore } from "../data/store";
-import { logEvent } from "../data/analytics";
+import { logEvent } from "../data/metrics";
 import Avatar from "../components/Avatar";
 import BookmarkIcon from "../components/BookmarkIcon";
-import PublicBoardsRow from "../components/PublicBoardsRow";
 import UserPostsView from "../components/UserPostsView";
+import type { User } from "../data/types";
 
 type Section = "friends" | "privacy" | "settings";
 
@@ -16,10 +16,22 @@ export default function Profile() {
     currentUser,
     users,
     posts,
-    toggleFriend,
+    getUser,
+    friendStatus,
+    friendIdsOf,
+    mutualCountWith,
+    incomingFriendRequests,
+    outgoingFriendRequests,
+    friendSuggestions,
+    sendFriendRequest,
+    cancelFriendRequest,
+    acceptFriendRequest,
+    declineFriendRequest,
+    removeFriend,
     resetData,
   } = useStore();
   const [section, setSection] = useState<Section | null>(null);
+  const [friendQuery, setFriendQuery] = useState("");
 
   useEffect(() => { logEvent("screen_view", { screen: "profile" }); }, []);
 
@@ -27,13 +39,37 @@ export default function Profile() {
     () => posts.filter((p) => p.authorId === currentUser.id),
     [posts, currentUser.id]
   );
-  const friendsCount = currentUser.friends.length;
+  const myFriendIds = useMemo(
+    () => friendIdsOf(currentUser.id),
+    [friendIdsOf, currentUser.id]
+  );
+  const friendsCount = myFriendIds.length;
+
+  // When the user types in the friend search box, replace the grouped
+  // view with a single ranked match list across ALL non-self users.
+  const trimmedQuery = friendQuery.trim().toLowerCase();
+  const searchResults = useMemo<User[]>(() => {
+    if (!trimmedQuery) return [];
+    return users
+      .filter(
+        (u) =>
+          u.id !== currentUser.id &&
+          (u.name.toLowerCase().includes(trimmedQuery) ||
+            u.username.toLowerCase().includes(trimmedQuery))
+      )
+      .slice(0, 20);
+  }, [users, currentUser.id, trimmedQuery]);
+
+  const anyMutualInSuggestions = useMemo(
+    () => friendSuggestions.some((u) => mutualCountWith(u.id) > 0),
+    [friendSuggestions, mutualCountWith]
+  );
 
   return (
     <div>
       <header className="sticky top-0 z-20 border-b border-cream-300/60 bg-cream-50/95 px-5 pt-5 pb-3 backdrop-blur">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
-          Trail
+          Pixie
         </p>
         <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
           Profile
@@ -96,11 +132,6 @@ export default function Profile() {
         </Link>
       </div>
 
-      <div className="mb-2 px-5 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
-        Public boards
-      </div>
-      <PublicBoardsRow userId={currentUser.id} ownView />
-
       <div className="mx-3 overflow-hidden rounded-2xl border border-cream-300/70 bg-white shadow-soft">
         <Row
           label="Friends"
@@ -111,41 +142,200 @@ export default function Profile() {
           active={section === "friends"}
         />
         {section === "friends" && (
-          <div className="space-y-2 border-t border-cream-200 bg-cream-100/60 px-3 py-3">
-            {users
-              .filter((u) => u.id !== currentUser.id)
-              .map((u) => {
-                const isFriend = currentUser.friends.includes(u.id);
-                return (
-                  <div
-                    key={u.id}
-                    className="flex items-center gap-3 rounded-2xl border border-cream-200 bg-white p-2.5 shadow-soft"
-                  >
-                    <Avatar user={u} size={40} />
-                    <Link
-                      to={`/user/${u.id}`}
-                      className="flex-1 hover:underline"
-                    >
-                      <div className="text-sm font-semibold text-ink-900">
-                        {u.name}
-                      </div>
-                      <div className="text-xs text-ink-500">
-                        @{u.username}
-                      </div>
-                    </Link>
-                    <button
-                      onClick={() => toggleFriend(u.id)}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        isFriend
-                          ? "bg-cream-100 text-ink-700"
-                          : "bg-moss-700 text-cream-50 hover:bg-moss-800"
-                      }`}
-                    >
-                      {isFriend ? "Friends" : "Add"}
-                    </button>
+          <div className="space-y-4 border-t border-cream-200 bg-cream-100/60 px-3 py-3">
+            <div className="relative">
+              <input
+                type="search"
+                value={friendQuery}
+                onChange={(e) => setFriendQuery(e.target.value)}
+                placeholder="Find a friend by name or @username"
+                className="w-full rounded-full border border-cream-300 bg-white px-4 py-2 pl-9 text-sm placeholder-ink-400 focus:border-moss-500 focus:outline-none focus:ring-2 focus:ring-moss-100"
+              />
+              <svg
+                aria-hidden
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+                <path d="M20 20l-3-3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </div>
+
+            {trimmedQuery ? (
+              <FriendGroup
+                title={`Results · ${searchResults.length}`}
+                subtitle={searchResults.length === 0 ? "No matches" : undefined}
+              >
+                {searchResults.map((u) => {
+                  const status = friendStatus(u.id);
+                  const mutual = mutualCountWith(u.id);
+                  return (
+                    <UserRow
+                      key={u.id}
+                      user={u}
+                      subtitle={subtitleFor(u, mutual)}
+                      actions={
+                        <SearchResultAction
+                          status={status}
+                          onAdd={() => sendFriendRequest(u.id)}
+                          onCancel={() => cancelFriendRequest(u.id)}
+                          onAccept={() => acceptFriendRequest(u.id)}
+                          onDecline={() => declineFriendRequest(u.id)}
+                          onRemove={() => {
+                            if (
+                              confirm(
+                                `Remove ${u.name} as a friend? You can send a new request later.`
+                              )
+                            ) {
+                              removeFriend(u.id);
+                            }
+                          }}
+                        />
+                      }
+                    />
+                  );
+                })}
+                {searchResults.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-cream-300 bg-white/60 p-6 text-center text-xs text-ink-500">
+                    Nobody on Pixie matches "{friendQuery}".
                   </div>
-                );
-              })}
+                )}
+              </FriendGroup>
+            ) : (
+              <>
+            {incomingFriendRequests.length > 0 && (
+              <FriendGroup title={`Requests · ${incomingFriendRequests.length}`}>
+                {incomingFriendRequests.map((u) => (
+                  <UserRow
+                    key={u.id}
+                    user={u}
+                    subtitle={subtitleFor(u, mutualCountWith(u.id))}
+                    actions={
+                      <>
+                        <button
+                          onClick={() => acceptFriendRequest(u.id)}
+                          className="rounded-full bg-moss-700 px-3 py-1 text-xs font-semibold text-cream-50 hover:bg-moss-800"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          onClick={() => declineFriendRequest(u.id)}
+                          className="text-[11px] font-medium text-ink-500 hover:text-ink-700"
+                          title="They won't be notified"
+                        >
+                          Decline
+                        </button>
+                      </>
+                    }
+                  />
+                ))}
+              </FriendGroup>
+            )}
+
+            {outgoingFriendRequests.length > 0 && (
+              <FriendGroup title={`Sent · ${outgoingFriendRequests.length}`}>
+                {outgoingFriendRequests.map((u) => (
+                  <UserRow
+                    key={u.id}
+                    user={u}
+                    subtitle={`@${u.username}`}
+                    actions={
+                      <button
+                        onClick={() => cancelFriendRequest(u.id)}
+                        className="rounded-full bg-cream-100 px-3 py-1 text-xs font-semibold text-ink-700 hover:bg-cream-200"
+                      >
+                        Cancel
+                      </button>
+                    }
+                  />
+                ))}
+              </FriendGroup>
+            )}
+
+            {myFriendIds.length > 0 && (
+              <FriendGroup title={`Friends · ${myFriendIds.length}`}>
+                {myFriendIds
+                  .map((id) => getUser(id))
+                  .filter((u): u is User => !!u)
+                  .map((u) => (
+                    <UserRow
+                      key={u.id}
+                      user={u}
+                      subtitle={`@${u.username}`}
+                      actions={
+                        <button
+                          onClick={() => {
+                            if (
+                              confirm(
+                                `Remove ${u.name} as a friend? You can send a new request later.`
+                              )
+                            ) {
+                              removeFriend(u.id);
+                            }
+                          }}
+                          className="group rounded-full bg-moss-100 px-3 py-1 text-xs font-semibold text-moss-700 transition hover:bg-clay-50 hover:text-clay-700"
+                          title="Tap to remove"
+                        >
+                          <span className="group-hover:hidden">✓ Friends</span>
+                          <span className="hidden group-hover:inline">
+                            Remove
+                          </span>
+                        </button>
+                      }
+                    />
+                  ))}
+              </FriendGroup>
+            )}
+
+            {friendSuggestions.length > 0 && (
+              <FriendGroup
+                title="People you may know"
+                subtitle={
+                  anyMutualInSuggestions
+                    ? "Sorted by mutual friends"
+                    : undefined
+                }
+              >
+                {friendSuggestions.slice(0, 10).map((u) => {
+                  const mutual = mutualCountWith(u.id);
+                  return (
+                    <UserRow
+                      key={u.id}
+                      user={u}
+                      subtitle={subtitleFor(u, mutual)}
+                      actions={
+                        <button
+                          onClick={() => sendFriendRequest(u.id)}
+                          className="rounded-full bg-moss-700 px-3 py-1 text-xs font-semibold text-cream-50 hover:bg-moss-800"
+                        >
+                          Add
+                        </button>
+                      }
+                    />
+                  );
+                })}
+              </FriendGroup>
+            )}
+
+            {incomingFriendRequests.length === 0 &&
+              outgoingFriendRequests.length === 0 &&
+              myFriendIds.length === 0 &&
+              friendSuggestions.length === 0 && (
+                <div className="space-y-2 rounded-2xl border border-dashed border-cream-300 bg-white/60 p-6 text-center text-xs text-ink-500">
+                  <div className="font-semibold text-ink-700">
+                    Nothing here yet.
+                  </div>
+                  <div>
+                    Search above for friends by name or @username to send your
+                    first request.
+                  </div>
+                </div>
+              )}
+              </>
+            )}
           </div>
         )}
 
@@ -159,9 +349,9 @@ export default function Profile() {
         />
         {section === "privacy" && (
           <div className="space-y-3 border-t border-cream-200 bg-cream-100/60 px-4 py-4 text-sm text-ink-700">
-            <Toggle label="Show my posts to friends only" defaultOn />
+            <Toggle label="Show my spots to friends only" defaultOn />
             <Toggle label="Allow tagging by friends" defaultOn />
-            <Toggle label="Show exact coordinates on posts" defaultOn />
+            <Toggle label="Show exact coordinates on spots" defaultOn />
           </div>
         )}
 
@@ -195,7 +385,7 @@ export default function Profile() {
 
       <div className="mt-3">
         <div className="mb-2 px-5 pt-3 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
-          My posts
+          My spots
         </div>
         <UserPostsView posts={myPosts} />
       </div>
@@ -267,6 +457,130 @@ function Toggle({
           }`}
         />
       </span>
+    </button>
+  );
+}
+
+function FriendGroup({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between px-1">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-500">
+          {title}
+        </div>
+        {subtitle && (
+          <div className="text-[10px] text-ink-400">{subtitle}</div>
+        )}
+      </div>
+      <div className="space-y-2">{children}</div>
+    </div>
+  );
+}
+
+function UserRow({
+  user,
+  subtitle,
+  actions,
+}: {
+  user: User;
+  subtitle: string;
+  actions: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-cream-200 bg-white p-2.5 shadow-soft">
+      <Avatar user={user} size={40} />
+      <Link to={`/user/${user.id}`} className="min-w-0 flex-1 hover:underline">
+        <div className="truncate text-sm font-semibold text-ink-900">
+          {user.name}
+        </div>
+        <div className="truncate text-xs text-ink-500">{subtitle}</div>
+      </Link>
+      <div className="flex shrink-0 flex-col items-end gap-1">{actions}</div>
+    </div>
+  );
+}
+
+function subtitleFor(user: User, mutual: number): string {
+  if (mutual === 0) return `@${user.username}`;
+  return `@${user.username} · ${mutual} mutual ${mutual === 1 ? "friend" : "friends"}`;
+}
+
+// Compact friend-button variants for the search results list.
+function SearchResultAction({
+  status,
+  onAdd,
+  onCancel,
+  onAccept,
+  onDecline,
+  onRemove,
+}: {
+  status: "self" | "friends" | "outgoing_pending" | "incoming_pending" | "none";
+  onAdd: () => void;
+  onCancel: () => void;
+  onAccept: () => void;
+  onDecline: () => void;
+  onRemove: () => void;
+}) {
+  if (status === "self") {
+    return <span className="text-[10px] uppercase text-ink-400">you</span>;
+  }
+  if (status === "friends") {
+    return (
+      <button
+        onClick={onRemove}
+        className="group rounded-full bg-moss-100 px-3 py-1 text-xs font-semibold text-moss-700 transition hover:bg-clay-50 hover:text-clay-700"
+        title="Tap to remove"
+      >
+        <span className="group-hover:hidden">✓ Friends</span>
+        <span className="hidden group-hover:inline">Remove</span>
+      </button>
+    );
+  }
+  if (status === "outgoing_pending") {
+    return (
+      <button
+        onClick={onCancel}
+        className="group rounded-full bg-cream-100 px-3 py-1 text-xs font-semibold text-ink-600 hover:bg-cream-200"
+        title="Tap to cancel"
+      >
+        <span className="group-hover:hidden">Sent</span>
+        <span className="hidden group-hover:inline">Cancel</span>
+      </button>
+    );
+  }
+  if (status === "incoming_pending") {
+    return (
+      <div className="flex items-center gap-1.5">
+        <button
+          onClick={onAccept}
+          className="rounded-full bg-moss-700 px-3 py-1 text-xs font-semibold text-cream-50 hover:bg-moss-800"
+        >
+          Accept
+        </button>
+        <button
+          onClick={onDecline}
+          className="text-[10px] font-medium text-ink-500 hover:text-ink-700"
+          title="They won't be notified"
+        >
+          Decline
+        </button>
+      </div>
+    );
+  }
+  return (
+    <button
+      onClick={onAdd}
+      className="rounded-full bg-moss-700 px-3 py-1 text-xs font-semibold text-cream-50 hover:bg-moss-800"
+    >
+      Add
     </button>
   );
 }

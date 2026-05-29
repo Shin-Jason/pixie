@@ -1,27 +1,36 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import BoardCard from "../components/BoardCard";
 import { useStore } from "../data/store";
-import type { BoardVisibility } from "../data/types";
-import { logEvent } from "../data/analytics";
+import type { Board, BoardVisibility } from "../data/types";
 
 export default function Boards() {
   const { myBoards, currentUser, createBoard } = useStore();
   const nav = useNavigate();
   const [creating, setCreating] = useState(false);
-
-  useEffect(() => { logEvent("screen_view", { screen: "boards" }); }, []);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<BoardVisibility>("private");
 
-  const ownedBoards = useMemo(
+  const owned = useMemo(
     () => myBoards.filter((b) => b.ownerId === currentUser.id),
     [myBoards, currentUser.id]
   );
-  const collabBoards = useMemo(
+  const collab = useMemo(
     () => myBoards.filter((b) => b.ownerId !== currentUser.id),
     [myBoards, currentUser.id]
+  );
+  const privateBoards = useMemo(
+    () => owned.filter((b) => b.visibility === "private"),
+    [owned]
+  );
+  const sharedBoards = useMemo(
+    () => owned.filter((b) => b.visibility === "shared"),
+    [owned]
+  );
+  const publicBoards = useMemo(
+    () => owned.filter((b) => b.visibility === "public"),
+    [owned]
   );
 
   const handleCreate = async () => {
@@ -53,7 +62,7 @@ export default function Boards() {
         </button>
         <div className="flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss-600">
-            Trail
+            Pixie
           </p>
           <h1 className="display text-3xl font-semibold leading-tight text-ink-900">
             Boards
@@ -135,9 +144,28 @@ export default function Boards() {
         </div>
       )}
 
-      <Section title="My boards" boards={ownedBoards} />
-      {collabBoards.length > 0 && (
-        <Section title="Shared with me" boards={collabBoards} />
+      {owned.length > 0 && (
+        <section className="px-3 pt-4">
+          <div className="mb-2 px-2 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
+            My boards
+          </div>
+          <Subsection title="Private" boards={privateBoards} />
+          <Subsection title="Shared" boards={sharedBoards} />
+          <Subsection title="Public" boards={publicBoards} />
+        </section>
+      )}
+
+      {collab.length > 0 && (
+        <section className="px-3 pt-6">
+          <div className="mb-2 px-2 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
+            Shared with me
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {collab.map((b) => (
+              <BoardCard key={b.id} board={b} />
+            ))}
+          </div>
+        </section>
       )}
 
       {myBoards.length === 0 && !creating && (
@@ -159,24 +187,27 @@ export default function Boards() {
   );
 }
 
-function Section({
+function Subsection({
   title,
   boards,
 }: {
   title: string;
-  boards: ReturnType<typeof useStore>["myBoards"];
+  boards: Board[];
 }) {
   if (boards.length === 0) return null;
   return (
-    <section className="px-3 pt-4">
-      <div className="mb-2 px-2 text-xs font-semibold uppercase tracking-[0.18em] text-moss-600">
+    <div className="mt-3 first:mt-1">
+      <div className="mb-2 flex items-center gap-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-500">
         {title}
+        <span className="rounded-full bg-cream-100 px-1.5 py-0.5 text-[9px] font-medium text-ink-600">
+          {boards.length}
+        </span>
       </div>
       <div className="grid grid-cols-2 gap-3">
         {boards.map((b) => (
           <BoardCard key={b.id} board={b} />
         ))}
       </div>
-    </section>
+    </div>
   );
 }

@@ -9,19 +9,20 @@ import { onAuthStateChanged, type User as FirebaseUser } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import type { User } from "./types";
+import { logSessionStartOnce, setMetricsUser } from "./metrics";
 
 type AuthContextValue = {
   firebaseUser: FirebaseUser | null;
-  trailUser: User | null;
+  pixieUser: User | null;
   loading: boolean;
-  setTrailUser: (u: User) => void;
+  setPixieUser: (u: User) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [trailUser, setTrailUser] = useState<User | null>(null);
+  const [pixieUser, setPixieUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -29,20 +30,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setFirebaseUser(fbUser);
       if (fbUser) {
         const snap = await getDoc(doc(db, "users", fbUser.uid));
-        setTrailUser(
+        setPixieUser(
           snap.exists()
             ? { id: fbUser.uid, ...(snap.data() as Omit<User, "id">) }
             : null
         );
+        setMetricsUser(fbUser.uid);
+        logSessionStartOnce(fbUser.uid);
       } else {
-        setTrailUser(null);
+        setPixieUser(null);
+        setMetricsUser(null);
       }
       setLoading(false);
     });
   }, []);
 
   return (
-    <AuthContext.Provider value={{ firebaseUser, trailUser, loading, setTrailUser }}>
+    <AuthContext.Provider value={{ firebaseUser, pixieUser, loading, setPixieUser }}>
       {children}
     </AuthContext.Provider>
   );
