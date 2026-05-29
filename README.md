@@ -41,26 +41,33 @@ exported snapshot for the class writeup.
 
 ## Features
 
-**Feed**
-- Friend-network feed (only posts by you and your friends)
-- Sort by recent / most liked / most recommended
-- Search across title, location, notes, tags, and friends
-- Tag filter bar shared with Map; tag chips on a post jump to Feed with that tag selected
-
-**Map**
-- Leaflet + OpenStreetMap, single-hue moss color ramp by post count at a place
-  (1 / 2–3 / 4+) with size scaling
-- Recommended places carry a gold star inside the pin
-- Year-range filter + tag filter (shared with Feed)
-- Multi-post pins open a cluster popup; place name links to `/place/:latlng`
+**Feed & Map** (one screen, two views)
+- **Scope toggle — My network / Everyone:** "My network" shows posts by you and
+  your friends; "Everyone" also surfaces every **public** post. Applies to both
+  the map and the grid.
+- **Map view:** Leaflet + OpenStreetMap. Centers on your location on load (with
+  permission; falls back to the Bay Area). Pins come in three clear categories —
+  **Spot** (moss dot), **Recommended** (amber star — has ≥1 endorsement), and
+  **Trending** (clay flame — posted recently with high engagement). Multi-post
+  places show a count badge and open a cluster popup. The search box acts as an
+  **area search**: type "Palo Alto" and the map flies there.
+- **Grid view:** square photo grid, each cell tagged with the author's avatar +
+  name. The search box here filters across title, location, notes, tags, and
+  friends.
+- Year-range + tag filters; the filtered count shows under the tag bar. Tag chips
+  on a post jump to the feed with that tag selected.
 
 **Posts**
-- New post: title, location name, tap-to-set coordinates on a mini map, multi-photo
-  upload (Firebase Storage), tag friends, topic chips (search/create custom), notes
-- Post detail: photo grid, location chip → map, like, comment, **save**, **recommend
-  this spot** (optional 80-char note), inline endorser list with notes
+- New post: title, location name, **place search + tap/drag the pin** on a mini
+  map, multi-photo upload (Firebase Storage), tag friends, topic chips, notes,
+  and a **visibility** choice — **Friends** (network only, default) or **Public**.
+- Post detail: photo grid with **tap-to-open full-screen lightbox**, location
+  chip → map, like, comment (**with single-level replies**), **save**, **recommend
+  this spot** (optional 80-char note), inline endorser list with notes.
+- **Edit / delete your own posts** (delete also cleans up your comments and board
+  references); authors see a visibility badge on their own spots.
 - Recommended-by panel respects privacy: in-network endorsers shown by username +
-  their note; everyone else collapses into "+ N people outside your network"
+  their note; everyone else collapses into "+ N people outside your network".
 
 **Boards (Save for later)**
 - Bookmark on any post → board picker bottom sheet
@@ -74,15 +81,25 @@ exported snapshot for the class writeup.
 - All posts at a single location, plus post count, total recommendations, and
   contributor avatars
 
+**Friends & requests**
+- Adding a friend sends a **request** the recipient accepts or declines (no more
+  instant add). Friendship is modeled symmetrically — see Backend below.
+- Profile → Friends: incoming requests, sent requests, current friends, a
+  **search** box, and **"People you may know"** suggestions ranked by mutual
+  friends.
+- Mutual-friend counts shown on profiles and suggestions.
+
 **User profiles**
-- Name, username, bio, avatar, friend count, post count
+- Name, username, bio, avatar, friend count, post count, mutual-friend count
 - Toggle "chronological feed" / "map view" of that user's posts
-- Public boards row; add / remove friend
+- Public boards row; friend-request button reflecting state (Add / Request sent /
+  Accept / Friends)
 
 **Activity (notifications)**
 - Bottom-nav tab with unread dot
-- Surfaces: comments on your posts, recommendations of your posts (with note),
-  tags of you, saves of your posts to public boards, board-collaborator invites
+- Surfaces: **friend requests** (with inline Accept / Decline), comments on your
+  posts, recommendations of your posts (with note), tags of you, saves of your
+  posts to public boards, board-collaborator invites
 - Tap a notification to jump to the relevant post or board
 
 **Design**
@@ -99,12 +116,24 @@ Firebase (project `trail-674d5`):
   [app/src/data/AuthProvider.tsx](app/src/data/AuthProvider.tsx).
 - **Firestore** — `users`, `posts`, `comments`, `boards` collections. The store
   ([app/src/data/store.tsx](app/src/data/store.tsx)) subscribes via `onSnapshot`,
-  so changes propagate live across clients.
-- **Storage** — uploaded photos live under `posts/{uid}/{ts}/{filename}`.
+  so changes propagate live across clients. Notable fields added over time:
+  `Post.visibility` (`public` | `friends`, missing = friends), `Comment.parentId`
+  (single-level reply threading), and friend-request state on the user doc
+  (`outgoingRequests`, `declinedRequests`, `removedFriends`).
+- **Storage** — uploaded photos live under `posts/{uid}/{ts}/{i}-{filename}`.
 
-Privacy note: the friends-only feed filter and out-of-network endorser hiding are
-enforced **client-side**. For real production use, those checks should be moved
-into Firestore security rules.
+**Friendship model:** Firestore rules only let each user write their *own* doc, so
+a friendship can't be written to both sides atomically. It's modeled
+**symmetrically** instead — A and B are friends if either lists the other in
+`friends`, minus anyone either side put in `removedFriends`. Sending a request
+adds the target to the sender's `outgoingRequests`; accepting adds the sender to
+the accepter's `friends`. Always read friendship through the store helpers
+(`areFriends` / `friendIdsOf` / `friendStatus`), never `user.friends` directly.
+
+Privacy note: the network/public scoping, friends-only filter, and out-of-network
+endorser hiding are enforced **client-side**. A post opened by direct URL still
+loads regardless of visibility (Firestore reads are open). For production these
+checks should move into Firestore security rules.
 
 ## Project structure
 
@@ -115,24 +144,25 @@ app/
     data/
       AuthProvider.tsx   firebaseUser + pixieUser + loading
       store.tsx          Firestore-backed StoreProvider + useStore
-      types.ts           User, Post, Comment, Board, NotificationItem
+      types.ts           User, Post (+ visibility), Comment (+ parentId), Board, NotificationItem
       tags.ts            default tags + color helper
+      geocode.ts         Nominatim (OpenStreetMap) place-search helper
+      metrics.ts         analytics event log + pure compute functions
     components/          AppShell, Avatar, BottomNav, PostCard, BoardCard/Cover/Picker,
                          SaveButton, TagFilterBar, TagPicker, TagPill, UserPostsView,
                          BookmarkIcon, PublicBoardsRow, util
     screens/
       Login.tsx          Google + email/password
       PickUsername.tsx   first-sign-in profile setup
-      Feed.tsx           home feed
-      MapView.tsx        clustered map with year + tag filters
-      NewPost.tsx        post creation
-      PostDetail.tsx     post + recommend/note + comments
+      Feed.tsx           home feed — map + grid views, scope toggle, pins, area search
+      NewPost.tsx        post create & edit (/new and /edit/:id): map pin, place search, photos, visibility
+      PostDetail.tsx     post + lightbox + recommend/note + comments/replies + edit/delete
       PlaceDetail.tsx    all posts at one location
-      Profile.tsx        self profile + friends/privacy/settings
-      UserProfile.tsx    another user's profile
+      Profile.tsx        self profile + friends/requests/suggestions/privacy/settings
+      UserProfile.tsx    another user's profile + friend-request button
       Boards.tsx         all your boards
       BoardDetail.tsx    single board + posts + collaborator management
-      Notifications.tsx  activity inbox
+      Notifications.tsx  activity inbox (incl. friend requests)
     App.tsx              router + auth gating
     main.tsx             entry
 ```
