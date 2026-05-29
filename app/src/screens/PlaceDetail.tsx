@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import L from "leaflet";
 import { MapContainer, Marker, TileLayer } from "react-leaflet";
@@ -6,6 +6,7 @@ import Avatar from "../components/Avatar";
 import PostCard from "../components/PostCard";
 import { fmtCoords } from "../components/util";
 import { useStore } from "../data/store";
+import { logEvent } from "../data/analytics";
 
 const STAR_PATH =
   "M12 2l2.6 6.5 6.9.5-5.3 4.5 1.7 6.7L12 16.6 6.1 20.2l1.7-6.7L2.5 9l6.9-.5z";
@@ -27,6 +28,10 @@ export default function PlaceDetail() {
   const { latlng } = useParams();
   const nav = useNavigate();
   const { visiblePosts, getUser } = useStore();
+
+  useEffect(() => {
+    if (latlng) logEvent("screen_view", { screen: "place_detail", latlng });
+  }, [latlng]);
 
   const [latStr, lngStr] = (latlng ?? "").split(",");
   const lat = Number(latStr);

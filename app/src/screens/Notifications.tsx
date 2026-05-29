@@ -4,6 +4,7 @@ import Avatar from "../components/Avatar";
 import { timeAgo } from "../components/util";
 import { useStore } from "../data/store";
 import type { NotificationItem } from "../data/types";
+import { logEvent } from "../data/analytics";
 
 export default function Notifications() {
   const {
@@ -17,6 +18,8 @@ export default function Notifications() {
   // Snapshot the "last read" value once when entering the screen so the
   // unread dots don't disappear the moment we mark-read on mount.
   const [lastReadSnapshot] = useState(notificationsLastReadAt);
+
+  useEffect(() => { logEvent("screen_view", { screen: "notifications" }); }, []);
 
   useEffect(() => {
     markNotificationsRead();

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import PostCard from "../components/PostCard";
 import TagFilterBar from "../components/TagFilterBar";
 import { useStore } from "../data/store";
+import { logEvent } from "../data/analytics";
 
 type SortKey = "recent" | "liked" | "recommended";
 
@@ -18,6 +19,18 @@ export default function Feed() {
   } = useStore();
   const [sort, setSort] = useState<SortKey>("recent");
   const [query, setQuery] = useState("");
+
+  useEffect(() => { logEvent("screen_view", { screen: "feed" }); }, []);
+
+  // Log a search event once the query has been stable for 1 s
+  useEffect(() => {
+    if (!query) return;
+    const t = setTimeout(
+      () => logEvent("search", { query, result_count: posts.length }),
+      1000
+    );
+    return () => clearTimeout(t);
+  }, [query, posts.length]);
 
   const tagsInUse = useMemo(() => {
     const used = new Set<string>();

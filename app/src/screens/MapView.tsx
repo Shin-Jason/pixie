@@ -8,6 +8,7 @@ import { fmtCoords, timeAgo } from "../components/util";
 import TagFilterBar from "../components/TagFilterBar";
 import TagPill from "../components/TagPill";
 import SaveButton from "../components/SaveButton";
+import { logEvent } from "../data/analytics";
 
 type Cluster = {
   key: string;
@@ -121,6 +122,8 @@ export default function MapView() {
     availableYears[availableYears.length - 1] ?? new Date().getFullYear();
   const [yearFrom, setYearFrom] = useState<number>(minYear);
   const [yearTo, setYearTo] = useState<number>(maxYear);
+
+  useEffect(() => { logEvent("screen_view", { screen: "map" }); }, []);
 
   useEffect(() => {
     setYearFrom(minYear);

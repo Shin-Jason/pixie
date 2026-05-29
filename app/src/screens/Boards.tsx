@@ -1,13 +1,16 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import BoardCard from "../components/BoardCard";
 import { useStore } from "../data/store";
 import type { BoardVisibility } from "../data/types";
+import { logEvent } from "../data/analytics";
 
 export default function Boards() {
   const { myBoards, currentUser, createBoard } = useStore();
   const nav = useNavigate();
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => { logEvent("screen_view", { screen: "boards" }); }, []);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<BoardVisibility>("private");

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useStore } from "../data/store";
+import { logEvent } from "../data/analytics";
 import Avatar from "../components/Avatar";
 import SaveButton from "../components/SaveButton";
 import TagPill from "../components/TagPill";
@@ -25,6 +26,10 @@ export default function PostDetail() {
   const post = posts.find((p) => p.id === id);
   const [draft, setDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
+
+  useEffect(() => {
+    if (id) logEvent("screen_view", { screen: "post_detail", post_id: id });
+  }, [id]);
 
   if (!post) {
     return (

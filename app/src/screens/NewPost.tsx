@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import L from "leaflet";
+import { logEvent } from "../data/analytics";
 import {
   MapContainer,
   Marker,
@@ -60,6 +61,8 @@ export default function NewPost() {
   const [showUserTagPicker, setShowUserTagPicker] = useState(false);
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => { logEvent("screen_view", { screen: "new_post" }); }, []);
 
   // Revoke blob URLs on unmount to avoid memory leaks
   useEffect(() => {

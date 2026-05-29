@@ -1,15 +1,20 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Avatar from "../components/Avatar";
 import PublicBoardsRow from "../components/PublicBoardsRow";
 import UserPostsView from "../components/UserPostsView";
 import { useStore } from "../data/store";
+import { logEvent } from "../data/analytics";
 
 export default function UserProfile() {
   const { id } = useParams();
   const nav = useNavigate();
   const { getUser, posts, currentUser, toggleFriend } = useStore();
   const user = id ? getUser(id) : undefined;
+
+  useEffect(() => {
+    if (id) logEvent("screen_view", { screen: "user_profile", profile_uid: id });
+  }, [id]);
 
   const userPosts = useMemo(
     () => (user ? posts.filter((p) => p.authorId === user.id) : []),

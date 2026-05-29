@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Avatar from "../components/Avatar";
 import UserPostsView from "../components/UserPostsView";
 import { useStore } from "../data/store";
 import type { BoardVisibility } from "../data/types";
+import { logEvent } from "../data/analytics";
 
 export default function BoardDetail() {
   const { id } = useParams();
@@ -23,6 +24,10 @@ export default function BoardDetail() {
   const isOwner = board?.ownerId === currentUser.id;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(board?.name ?? "");
+
+  useEffect(() => {
+    if (id) logEvent("screen_view", { screen: "board_detail", board_id: id });
+  }, [id]);
   const [description, setDescription] = useState(board?.description ?? "");
   const [visibility, setVisibility] = useState<BoardVisibility>(
     board?.visibility ?? "private"

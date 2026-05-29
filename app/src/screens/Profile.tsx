@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import { useStore } from "../data/store";
+import { logEvent } from "../data/analytics";
 import Avatar from "../components/Avatar";
 import BookmarkIcon from "../components/BookmarkIcon";
 import PublicBoardsRow from "../components/PublicBoardsRow";
@@ -19,6 +20,8 @@ export default function Profile() {
     resetData,
   } = useStore();
   const [section, setSection] = useState<Section | null>(null);
+
+  useEffect(() => { logEvent("screen_view", { screen: "profile" }); }, []);
 
   const myPosts = useMemo(
     () => posts.filter((p) => p.authorId === currentUser.id),

@@ -21,6 +21,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import { logEvent } from "./analytics";
 import type {
   Board,
   BoardVisibility,
@@ -212,6 +213,7 @@ export function StoreProvider({
         endorsedBy: [],
       });
       const ref = await addDoc(collection(db, "posts"), data);
+      logEvent("post_create", { post_id: ref.id, tag_count: p.tags?.length ?? 0 });
       return { id: ref.id, ...data } as Post;
     },
     [authUser.id]
@@ -225,6 +227,7 @@ export function StoreProvider({
         text,
         createdAt: Date.now(),
       });
+      logEvent("comment", { post_id: postId });
     },
     [authUser.id]
   );
@@ -237,6 +240,7 @@ export function StoreProvider({
       updateDoc(doc(db, "posts", postId), {
         likedBy: has ? arrayRemove(authUser.id) : arrayUnion(authUser.id),
       });
+      logEvent(has ? "unlike" : "like", { post_id: postId });
     },
     [posts, authUser.id]
   );
@@ -251,6 +255,7 @@ export function StoreProvider({
           endorsedBy: arrayRemove(authUser.id),
           [`endorsementMeta.${authUser.id}`]: deleteField(),
         });
+        logEvent("unrecommend", { post_id: postId });
       } else {
         const meta = clean({
           createdAt: Date.now(),
@@ -260,6 +265,7 @@ export function StoreProvider({
           endorsedBy: arrayUnion(authUser.id),
           [`endorsementMeta.${authUser.id}`]: meta,
         });
+        logEvent("recommend", { post_id: postId, has_note: Boolean(note?.trim()) });
       }
     },
     [posts, authUser.id]
@@ -381,6 +387,7 @@ export function StoreProvider({
         createdAt: Date.now(),
       });
       const ref = await addDoc(collection(db, "boards"), data);
+      logEvent("board_create", { visibility });
       return { id: ref.id, ...data } as Board;
     },
     [authUser.id]
