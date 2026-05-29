@@ -179,6 +179,19 @@ export default function PostDetail() {
             {post.title}
           </h2>
 
+          {isOwner && (
+            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-cream-100 px-2.5 py-1 text-[11px] font-semibold text-ink-600">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  post.visibility === "public" ? "bg-moss-500" : "bg-ink-400"
+                }`}
+              />
+              {post.visibility === "public"
+                ? "Public · anyone can discover"
+                : "Friends only"}
+            </div>
+          )}
+
           <div className="mb-3 flex items-center gap-2.5">
             <Link to={`/user/${post.authorId}`}>
               <Avatar user={author} size={36} />
