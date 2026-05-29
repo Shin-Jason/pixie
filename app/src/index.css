@@ -44,4 +44,9 @@ button {
 }
 .leaflet-container {
   font-family: "Inter", sans-serif !important;
+  /* Contain Leaflet's internal pane z-indexes (tiles 200, markers 600,
+     popups 700, controls 1000) so they can't escape into the document
+     stacking context and float over the fixed bottom nav (z-30). */
+  position: relative;
+  z-index: 0;
 }
