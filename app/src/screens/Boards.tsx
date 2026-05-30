@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import BoardCard from "../components/BoardCard";
 import { useStore } from "../data/store";
+import { logEvent } from "../data/metrics";
 import type { Board, BoardVisibility } from "../data/types";
 
 export default function Boards() {
@@ -11,6 +12,10 @@ export default function Boards() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<BoardVisibility>("private");
+
+  useEffect(() => {
+    logEvent("screen_view", { screen: "boards" });
+  }, []);
 
   const owned = useMemo(
     () => myBoards.filter((b) => b.ownerId === currentUser.id),

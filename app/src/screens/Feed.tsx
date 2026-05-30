@@ -166,6 +166,10 @@ export default function Feed() {
 
   const basePosts = scope === "everyone" ? discoverablePosts : visiblePosts;
 
+  useEffect(() => {
+    logEvent("screen_view", { screen: "feed" });
+  }, []);
+
   // Ask for the user's location once on mount to center the map nearby.
   // Silently fall back to the Bay Area if denied/unavailable.
   useEffect(() => {

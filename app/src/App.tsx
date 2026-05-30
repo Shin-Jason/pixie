@@ -1,15 +1,12 @@
-import { useEffect, useRef } from "react";
 import {
   BrowserRouter,
   Navigate,
   Route,
   Routes,
-  useLocation,
 } from "react-router-dom";
 import AppShell from "./components/AppShell";
 import { AuthProvider, useAuth } from "./data/AuthProvider";
 import { StoreProvider } from "./data/store";
-import { logEvent } from "./data/metrics";
 import Feed from "./screens/Feed";
 import NewPost from "./screens/NewPost";
 import PostDetail from "./screens/PostDetail";
@@ -47,7 +44,6 @@ function AppRoutes() {
   return (
     <StoreProvider authUser={pixieUser}>
       <BrowserRouter>
-        <RouteTracker />
         <Routes>
           <Route element={<AppShell />}>
             <Route path="/" element={<Feed />} />
@@ -66,17 +62,4 @@ function AppRoutes() {
       </BrowserRouter>
     </StoreProvider>
   );
-}
-
-function RouteTracker() {
-  const location = useLocation();
-  // Guards against React StrictMode double-mounting the component in dev,
-  // which would otherwise fire screen_view twice on the landing path.
-  const lastPath = useRef<string | null>(null);
-  useEffect(() => {
-    if (lastPath.current === location.pathname) return;
-    lastPath.current = location.pathname;
-    logEvent("screen_view", { path: location.pathname });
-  }, [location.pathname]);
-  return null;
 }

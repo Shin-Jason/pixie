@@ -12,6 +12,7 @@ import exifr from "exifr";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { storage } from "../firebase";
 import { useStore } from "../data/store";
+import { logEvent } from "../data/metrics";
 import TagPicker from "../components/TagPicker";
 import type { PostVisibility } from "../data/types";
 import { geocode, type GeoResult } from "../data/geocode";
@@ -113,6 +114,14 @@ export default function NewPost() {
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isEdit && editId) {
+      logEvent("screen_view", { screen: "post_edit", post_id: editId });
+    } else {
+      logEvent("screen_view", { screen: "new_post" });
+    }
+  }, [isEdit, editId]);
 
   // Populate the form once from the post being edited. Guard so we don't
   // clobber the user's in-progress edits when the Firestore snapshot
