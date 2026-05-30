@@ -589,8 +589,6 @@ function MapPane({
   setYearTo: (n: number) => void;
   yearFiltered: boolean;
 }) {
-  // Initial center: prefer geolocation, else fit to pins, else Bay Area.
-  const initialCenter: [number, number] = geo ?? [37.7749, -122.4194];
   return (
     <>
       <Legend />
@@ -645,9 +643,8 @@ function MapPane({
       )}
       <div style={{ height: "calc(100vh - 320px)" }}>
         <MapContainer
-          center={geo ? initialCenter : undefined}
-          zoom={geo ? 12 : undefined}
-          bounds={geo ? undefined : bounds(coords)}
+          center={geo ?? [37.7749, -122.4194]}
+          zoom={11}
           style={{ height: "100%", width: "100%" }}
           scrollWheelZoom
         >
