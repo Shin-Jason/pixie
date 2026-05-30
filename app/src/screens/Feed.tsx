@@ -97,21 +97,6 @@ function buildIcon({
   });
 }
 
-const BAY_AREA_BOUNDS: L.LatLngBoundsExpression = [
-  [37.4, -122.5],
-  [37.95, -122.0],
-];
-
-function bounds(coords: [number, number][]): L.LatLngBoundsExpression {
-  if (coords.length === 0) return BAY_AREA_BOUNDS;
-  const lats = coords.map((c) => c[0]);
-  const lngs = coords.map((c) => c[1]);
-  return [
-    [Math.min(...lats) - 0.05, Math.min(...lngs) - 0.05],
-    [Math.max(...lats) + 0.05, Math.max(...lngs) + 0.05],
-  ];
-}
-
 function FocusOn({ target }: { target: [number, number] | null }) {
   const map = useMap();
   useEffect(() => {
@@ -345,11 +330,6 @@ export default function Feed() {
     }
   }, [focusedCluster, view]);
 
-  const coords = useMemo(
-    () => clusters.map((c) => [c.lat, c.lng] as [number, number]),
-    [clusters]
-  );
-
   // ?post=X always lands on the map.
   useEffect(() => {
     if (focusedId) setView("map");
@@ -473,7 +453,6 @@ export default function Feed() {
       {view === "map" ? (
         <MapPane
           clusters={clusters}
-          coords={coords}
           geo={geo}
           areaTarget={areaTarget}
           hasFocus={!!focusedId}
@@ -560,7 +539,6 @@ function GridPane({
 
 function MapPane({
   clusters,
-  coords,
   geo,
   areaTarget,
   hasFocus,
@@ -577,7 +555,6 @@ function MapPane({
   yearFiltered,
 }: {
   clusters: Cluster[];
-  coords: [number, number][];
   geo: [number, number] | null;
   areaTarget: [number, number] | null;
   hasFocus: boolean;
